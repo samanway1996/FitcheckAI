@@ -22,3 +22,5 @@
 **/*.sqlite3*
 **/*.test.js
 services/api/tests/
+
+**/.DS_Store

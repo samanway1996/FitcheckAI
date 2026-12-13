@@ -23,7 +23,7 @@ export const fields = {
 const observations = new Set(['route', 'power', 'electrical_match', 'water_inlet', 'drain_connection']);
 const plumbingChecks = new Set(['water_inlet', 'inlet_distance', 'drain_connection', 'drain_distance', 'drain_height']);
 
-const affirmative = /^(?:yes|yeah|yep|yup|correct|confirmed|confirm it|that'?s (?:right|correct)|yes (?:please|it is|that'?s (?:right|correct))|हाँ|हां|जी हाँ|जी हां|सही है|बिल्कुल|হ্যাঁ|হ্যা|ঠিক আছে|ঠিক বলেছেন|হ্যাঁ ঠিক আছে)$/iu;
+const affirmative = /^(?:yes|yeah|yep|yup|correct|confirmed|confirm (?:it|them|the measurements)|that'?s (?:right|correct)|(?:yes|yeah|yep) (?:please|it is|correct|right|that is (?:right|correct)|that'?s (?:right|correct))|हाँ|हां|जी हाँ|जी हां|सही है|बिल्कुल|হ্যাঁ|হ্যা|ঠিক আছে|ঠিক বলেছেন|হ্যাঁ ঠিক আছে)$/iu;
 const negative = /^(?:no|nope|incorrect|that'?s (?:wrong|not right)|नहीं|না)$/iu;
 const confirmWords = text => text.normalize('NFKC').toLowerCase().replace(/['’]/g, "'")
   .replace(/[,.!?।…]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -41,10 +41,66 @@ export function evidenceLabel(evidence) {
   return `${evidence.low}${(evidence.high == null || evidence.high === evidence.low) ? '' : `–${evidence.high}`} ${evidence.unit}`;
 }
 
+const distance = String.raw`(\d+(?:\.\d+)?)\s*(?:(?:to|through|[-–—])\s*(\d+(?:\.\d+)?)\s*)?(mm|millimet(?:er|re)s?|cm|centimet(?:er|re)s?|m|met(?:er|re)s?|inches|inch|in)\b`;
+
 const aliases = {
   mm: 'mm', millimeter: 'mm', millimetre: 'mm', cm: 'cm', centimeter: 'cm',
   centimetre: 'cm', m: 'm', meter: 'm', metre: 'm', in: 'in', inch: 'in', inches: 'in',
 };
+
+function measuredValue(low, high, unit) {
+  return { low: Number(low), ...(high && { high: Number(high) }), unit: aliases[unit] ?? aliases[unit.replace(/s$/, '')] };
+}
+
+const numberValues = new Map([
+  ...'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'
+    .split(' ').map((word, index) => [word, index]),
+  ...'twenty thirty forty fifty sixty seventy eighty ninety'.split(' ').map((word, index) => [word, 20 + index * 10]),
+]);
+const spokenNumber = new RegExp(
+  `\\b(?:${[...numberValues.keys(), 'hundred', 'thousand'].join('|')})(?:[ -]+(?:${[...numberValues.keys(), 'hundred', 'thousand', 'and'].join('|')}))*\\b`,
+  'gu',
+);
+
+function measurementWords(text) {
+  if (!/\b(?:centimet(?:er|re)s?|millimet(?:er|re)s?|met(?:er|re)s?|inches|inch|cm|mm)\b/.test(text)) return text;
+  if (/\bpoint\b/.test(text)) return text;
+  return text.replace(spokenNumber, phrase => {
+    if (phrase.includes(' and ') && !/\b(?:hundred|thousand)\b/.test(phrase)) return phrase;
+    let total = 0;
+    let group = 0;
+    for (const word of phrase.split(/[ -]+/)) {
+      if (word === 'hundred') group *= 100;
+      else if (word === 'thousand') {
+        total += group * 1000;
+        group = 0;
+      } else group += numberValues.get(word) ?? 0;
+    }
+    return String(total + group);
+  }).replace(/(\d)\s+by\s+(?=\d)/g, '$1 × ');
+}
+
+function placementMeasurements(text) {
+  const dimensions = { width: 'width', wide: 'width', depth: 'depth', deep: 'depth', length: 'depth',
+    height: 'height', high: 'height', tall: 'height' };
+  const label = Object.keys(dimensions).join('|');
+  const firstLabel = text.search(new RegExp(`\\b(?:${label})\\b`));
+  const firstValue = text.search(new RegExp(distance, 'u'));
+  const suffix = firstLabel !== -1 && firstValue !== -1 && firstValue < firstLabel;
+  const labeled = suffix
+    ? new RegExp(`\\b${distance}\\s*(?:in\\s+)?(${label})\\b`, 'gu')
+    : new RegExp(`\\b(${label})\\b\\s*(?:(?:is|of|around|about)\\s+|[:=]\\s*)*${distance}`, 'gu');
+  const parsed = [...text.matchAll(labeled)].map(match => {
+    const [axis, low, high, unit] = suffix ? [match[4], ...match.slice(1, 4)] : match.slice(1, 5);
+    return { field: `placement_${dimensions[axis]}`, ...measuredValue(low, high, unit) };
+  });
+  if (parsed.length > 1 && new Set(parsed.map(item => item.field)).size === parsed.length) return parsed;
+  const tuple = text.match(/\b(\d+(?:\.\d+)?)\s*(mm|cm|m|in)?\s*[x×]\s*(\d+(?:\.\d+)?)\s*(mm|cm|m|in)?\s*[x×]\s*(\d+(?:\.\d+)?)\s*(mm|cm|m|in)\b/);
+  if (!tuple) return [];
+  return ['width', 'depth', 'height'].map((axis, index) => ({
+    field: `placement_${axis}`, ...measuredValue(tuple[1 + 2 * index], null, tuple[2 + 2 * index] || tuple[6]),
+  }));
+}
 
 export function validEvidence(evidence, assessment) {
   if (!evidence || !Object.hasOwn(fields, evidence.field) ||
@@ -74,18 +130,18 @@ function measuredField(text, current) {
   if (/\b(?:door|doorway|entrance)\b/.test(text)) return /\b(?:height|tall)\b/.test(text) ? 'doorway_height' : 'doorway';
   if (/\b(?:lift|elevator)\b/.test(text)) return 'lift';
   if (/\b(?:depth|deep|length|long)\b/.test(text)) return 'placement_depth';
-  if (/\b(?:height|tall)\b/.test(text)) return 'placement_height';
-  if (/\b(?:space|niche|placement)\b/.test(text)) return 'placement_width';
+  if (/\b(?:height|tall|high)\b/.test(text)) return 'placement_height';
+  if (/\b(?:space|niche|placement|width|wide)\b/.test(text)) return 'placement_width';
   return current;
 }
 
 export function interpret(text, assessment, proposal) {
   const utterance = text.trim().toLowerCase().replace(/[’]/g, "'");
-  const current = proposal?.evidence.field ?? assessment?.nextCheck?.field ?? 'doorway';
+  const current = (proposal?.items?.[0] ?? proposal?.evidence)?.field ?? assessment?.nextCheck?.field ?? 'doorway';
   if (proposal && isAffirmative(utterance)) return { kind: 'confirm' };
   if (proposal && isRejection(utterance)) return { kind: 'reject' };
   if (/\b(?:staff review|human review|request review)\b/.test(utterance)) return { kind: 'review' };
-  if (/\b(?:readiness|summary|finish|that's all|end chat)\b/.test(utterance)) return { kind: 'summary' };
+  if (/\b(?:readiness|summary|finish|that's all|end chat|final (?:suggestion|recommendation)|which (?:model|one|appliance|fridge|refrigerator|washer|washing machine|dishwasher|microwave) should i (?:choose|buy|get|order)|what (?:do you recommend|should i (?:buy|choose|order)))\b/.test(utterance)) return { kind: 'summary' };
   if (/\b(?:skip|can't measure|cannot measure|don't know|not sure|can't check)\b/.test(utterance)) {
     return { kind: 'skip', field: measuredField(utterance, current) };
   }
@@ -139,16 +195,21 @@ export function interpret(text, assessment, proposal) {
   }
   if (/\b(?:no lift|no elevator|ground floor|doesn't use a lift)\b/.test(utterance)) preferences.requires_lift = false;
   else if (/\b(?:uses? a lift|there is a lift|has a lift)\b/.test(utterance)) preferences.requires_lift = true;
-  const measurement = utterance.match(/\b(\d+(?:\.\d+)?)\s*(?:(?:to|through|[-–—])\s*(\d+(?:\.\d+)?)\s*)?(mm|millimet(?:er|re)s?|cm|centimet(?:er|re)s?|m|met(?:er|re)s?|inches|inch|in)\b/u);
+  const measurementText = measurementWords(utterance);
+  const measurement = measurementText.match(new RegExp(`\\b${distance}`, 'u'));
   if (measurement && preferences.budget_inr === undefined) {
-    const unit = measurement[3];
+    const delivery = /\b(?:doorway|entrance|lift|elevator|delivery route)\b/.test(utterance);
+    const measurements = delivery ? [] : placementMeasurements(measurementText);
     const category = preferences.category;
+    if (measurements.length > 1) return {
+      kind: 'placement', measurements, ...(category && category !== assessment?.category ? { category } : {}),
+    };
+    const axes = [/\b(?:width|wide)\b/, /\b(?:depth|deep|length|long)\b/, /\b(?:height|tall)\b/];
+    if (axes.filter(pattern => pattern.test(utterance)).length > 1) return { kind: 'separate_dimensions' };
     return {
       kind: 'measurement', ...(category && category !== assessment?.category ? { category } : {}),
       evidence: {
-        field: measuredField(utterance, current), low: Number(measurement[1]),
-        ...(measurement[2] ? { high: Number(measurement[2]) } : {}),
-        unit: aliases[unit] ?? aliases[unit.replace(/s$/, '')],
+        field: measuredField(utterance, current), ...measuredValue(...measurement.slice(1, 4)),
       },
     };
   }
@@ -164,7 +225,7 @@ export function interpret(text, assessment, proposal) {
 
 export function nextQuestion(assessment) {
   const next = assessment?.nextCheck;
-  if (!assessment?.products.length) return 'What price range should I look in?';
+  if (!next && !assessment?.products.length) return 'Would you like to adjust your appliance preferences or budget?';
   if (!next) return 'Would you like the readiness summary?';
   if (next.field === 'route') return 'Is the route straight and step-free?';
   if (next.field === 'power') return 'Is an outlet available at the installation spot?';
@@ -175,6 +236,7 @@ export function nextQuestion(assessment) {
   if (next.field === 'drain_connection') return 'Is there a compatible drain for the appliance?';
   if (next.field === 'drain_distance') return 'How long is the hose path from the appliance to the drain?';
   if (next.field === 'drain_height') return 'How high is the drain connection above the floor?';
+  if (next.field === 'lift') return 'What is the lift’s clear width, or does delivery avoid the lift?';
   if (next.field === 'doorway') return 'What is the clear doorway width at its narrowest point?';
   return `What is the ${next.label.toLowerCase()}?`;
 }

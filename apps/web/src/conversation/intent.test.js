@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { evidenceLabel, interpret, isAffirmative, validEvidence } from './intent.js';
+import { missingPlacement, recommendation, walkthroughStep } from './walkthrough.js';
 
 const assessment = { nextCheck: { field: 'doorway' }, requiresLift: true };
 const proposal = { evidence: { field: 'doorway', low: 75, high: 80, unit: 'cm' } };
@@ -76,4 +77,68 @@ test('typed preferences route dishwasher and microwave options to their own cate
   assert.equal(measurement.evidence.field, 'drain_distance');
   assert.equal(validEvidence(measurement.evidence, dishwasher), true);
   assert.equal(validEvidence(measurement.evidence, { category: 'microwave' }), false);
+});
+
+test('one reply can propose all stated placement axes for a single confirmation', () => {
+  const measurements = [
+    { field: 'placement_width', low: 90, unit: 'cm' },
+    { field: 'placement_depth', low: 85, unit: 'cm' },
+    { field: 'placement_height', low: 195, unit: 'cm' },
+  ];
+  for (const text of ['The space is 90 cm wide, 85 cm deep and 195 cm high',
+    'Width: 90cm, depth: 85cm, height: 195cm', '90 × 85 × 195 cm']) {
+    assert.deepEqual(interpret(text), { kind: 'placement', measurements });
+  }
+  assert.deepEqual(interpret('Width 90 cm, depth 80 to 85 cm'), {
+    kind: 'placement', measurements: [measurements[0], { field: 'placement_depth', low: 80, high: 85, unit: 'cm' }],
+  });
+});
+
+test('the walkthrough requires every placement dimension and waits for delivery opt-in', () => {
+  const confirmed = {
+    placement_width: { low: '75', high: '80', unit: 'cm' },
+    placement_depth: { low: '85', unit: 'cm' },
+  };
+  const delivery = { field: 'doorway', label: 'Entrance clear width' };
+  const installation = { field: 'power', label: 'Outlet availability' };
+  const state = { confirmed, products: [{}], walkthroughChecks: { delivery, installation } };
+  assert.equal(missingPlacement(confirmed), 'placement_height');
+  assert.equal(walkthroughStep(state, null).nextCheck.field, 'placement_height');
+  confirmed.placement_height = { low: '195', unit: 'cm' };
+  assert.equal(missingPlacement(confirmed), undefined);
+  assert.deepEqual(walkthroughStep(state, null), { offerRoute: true });
+  assert.deepEqual(walkthroughStep(state, 'declined'), { nextCheck: installation });
+  assert.deepEqual(walkthroughStep(state, 'approved'), { nextCheck: delivery });
+});
+
+test('voice-style transcripts support spoken placement values and direct confirmation', () => {
+  const placement = interpret('Ninety centimetres wide, seventy-five centimeters deep, and one hundred and ninety cm high');
+  assert.deepEqual(placement, {
+    kind: 'placement', measurements: [
+      { field: 'placement_width', low: 90, unit: 'cm' },
+      { field: 'placement_depth', low: 75, unit: 'cm' },
+      { field: 'placement_height', low: 190, unit: 'cm' },
+    ],
+  });
+  assert.deepEqual(interpret('90 by 75 by 190 cm'), placement);
+  assert.equal(isAffirmative('Yeah, that is correct.'), true);
+  assert.equal(isAffirmative('Yes, actually it is 75 cm.'), false);
+});
+
+test('final recommendations exclude failed models and distinguish unresolved checks', () => {
+  const failed = { id: 'F', name: 'Failed model', status: 'FAIL' };
+  const pending = { id: 'P', name: 'Pending model', status: 'PENDING' };
+  const passed = { id: 'V', name: 'Verified model', status: 'PASS' };
+  const cases = [
+    [[failed, pending, passed], 'verified', [{ id: 'V', name: 'Verified model' }]],
+    [[failed, pending], 'pending', [{ id: 'P', name: 'Pending model' }]],
+    [[failed], 'no_match', []],
+    [[], 'no_match', []],
+  ];
+  for (const [products, status, models] of cases) {
+    const result = recommendation(products);
+    assert.equal(result.status, status);
+    assert.deepEqual(result.models, models);
+  }
+  assert.deepEqual(interpret('Which fridge should I buy?'), { kind: 'summary' });
 });

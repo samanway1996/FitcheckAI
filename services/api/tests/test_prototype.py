@@ -125,7 +125,7 @@ class PrototypeTests(unittest.TestCase):
         self.assertEqual([item["id"] for item in washer["products"]], ["W-650", "W-800"])
         self.path = f"/api/assessments/{washer['id']}"
         measurements = [
-            ("placement_depth", {"low": 80, "unit": "cm"}, ["PASS", "FAIL"]),
+            ("placement_depth", {"low": 58.5, "unit": "cm"}, ["FAIL", "PASS"]),
             ("water_inlet", {"observation": "yes"}, ["PASS", "PASS"]),
             ("inlet_distance", {"low": 140, "high": 155, "unit": "cm"}, ["PENDING", "PASS"]),
             ("drain_distance", {"low": 160, "unit": "cm"}, ["FAIL", "PASS"]),

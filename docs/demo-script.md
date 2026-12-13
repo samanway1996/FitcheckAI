@@ -1,7 +1,7 @@
 # Voice-first rehearsal
 
 1. Use the intended demo phone, browser, and Wi-Fi over HTTPS. Set the Gemini API key in the backend and run `npm run check:live` before opening the browser. Open the landing page and choose Start chat. Grant microphone permission and check that the screen shows Listening or Speaking. Confirm the camera is off.
-2. Say “A fridge under ₹50,000.” Try an ambiguous entrance width. Say “It’s around 75 to 80 centimetres.” After the assistant reads back the proposed range, say “Yes.” Arctic 420 should show Doorway pending and Arctic 330 should show Doorway passes.
+2. Say “A fridge under ₹50,000.” Confirm a placement 90 cm wide, 85 cm deep, and 195 cm high. Verify that the SKU cards appear after the third confirmation. When asked whether to check the delivery route, say “Yes.” For the entrance width, say “It’s around 75 to 80 centimetres.” After the assistant reads back the proposed range, say “Yes.” Arctic 420 should show Doorway pending and Arctic 330 should show Doorway passes.
 3. Interrupt the assistant and say “Actually, it’s 76 to 77 centimetres.” The pending card should show the corrected range. Confirm by voice. Arctic 420 should change to Doorway fails. Arctic 330 should stay overall pending with the lift still to check.
 4. Say “Tell me about the 330” and check that its detail card opens. Turn on the camera only if it helps the shopper show the route. Switch voice language to Hindi and check that the measurements and SKU decisions persist.
 5. Say “I can’t measure the lift.” The app should bring up the readiness summary and retain the pending check. Review the retailer scenario at **/#retailer**.

@@ -23,14 +23,14 @@ If your shell's Node fails to load an ICU library, run `./scripts/fitcheck serve
 Say these lines in a Live session, or type them in text chat. On supported browsers, typed replies are read aloud by the browser and can be muted with **Read typed replies aloud**:
 
 1. “A fridge under ₹50,000.”
-2. “The doorway is 75 to 80 centimetres.” Wait for the readback, then say “Yes.” Arctic 420's doorway check is pending. Arctic 330 clears the doorway while its overall delivery check stays pending.
-3. “Actually, the doorway is 76 to 77 centimetres.” Confirm the corrected range. Arctic 420's doorway check changes to fail.
-4. “Tell me about the 330.” Its readiness details expand in place. “I can't measure the lift” leaves that check pending and opens a readiness summary.
-5. Say “Request staff review” if needed. The prototype saves the request and its assessment revision locally.
+2. Confirm placement width, depth, and height one at a time. Try 90 cm wide, 85 cm deep, and 195 cm high. FitCheck shows model cards after the third confirmation.
+3. Say “Yes” when FitCheck offers to check the delivery route. You can say “No” to leave the route pending.
+4. “The doorway is 75 to 80 centimetres.” Confirm the readback. Arctic 420's doorway check is pending and Arctic 330 clears the width. Correct the range to 76–77 cm to see Arctic 420's doorway check fail.
+5. Say “Tell me about the 330” to expand its details, or “Request staff review” to save a review request.
 
 The catalog includes manufacturer-sourced refrigerators, washing machines, dishwashers, and microwave ovens, alongside four synthetic rehearsal models. Try “a bottom-freezer fridge,” “a slimline dishwasher,” “a front-load washer,” or “a convection microwave.” Each category keeps its own confirmed measurements.
 
-The cards show product dimensions, installation requirements, and sources. Missing specifications stay pending. Once you confirm the exact placement width, depth, and height, a rotatable 3D preview shows the appliance or built-in installation envelope inside the measured space. A range stays available for rule-based checks until you confirm an exact number.
+FitCheck adds 2 cm to each freestanding appliance dimension when checking placement. Built-in models use the cabinet opening dimensions. The cards also show delivery and hookup requirements where available. Packaged dimensions link to a manufacturer or retailer source where available. Estimates add a category-specific packaging allowance to the product dimensions and round up to the next centimetre. Entrance and lift comparisons based on those estimates stay pending until the boxed dimensions are verified. Once you confirm the exact placement width, depth, and height, a rotatable 3D preview shows the appliance or built-in installation envelope inside the measured space. A range stays available for rule-based checks until you confirm an exact number.
 
 [Retailer view](http://localhost:8000/#retailer) shows a scenario with ₹15 screening cost/order, ₹9 estimated net/order, and a 0.94 percentage point break-even reduction. Change the assumptions to explore the sensitivity.
 
