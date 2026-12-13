@@ -1,0 +1,4 @@
+[
+  {"id":"R-420","name":"Arctic 420","capacityL":420,"price":46900,"placementMm":{"width":780,"depth":740,"height":1810},"productMm":{"width":740,"depth":700,"height":1770},"packagedMm":{"width":770,"depth":735,"height":1800},"handlingMm":10,"source":"Synthetic FitCheck demo specification"},
+  {"id":"R-330","name":"Arctic 330","capacityL":330,"price":39900,"placementMm":{"width":750,"depth":700,"height":1710},"productMm":{"width":710,"depth":660,"height":1670},"packagedMm":{"width":740,"depth":690,"height":1700},"handlingMm":10,"source":"Synthetic FitCheck demo specification"}
+]

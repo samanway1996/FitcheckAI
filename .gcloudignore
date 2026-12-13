@@ -1,0 +1,22 @@
+# Upload only the inputs used by the Cloud Run Docker build.
+*
+!.dockerignore
+!Dockerfile
+!package.json
+!package-lock.json
+!apps/
+!apps/web/
+!apps/web/**
+!services/
+!services/api/
+!services/api/requirements.txt
+!services/api/fitcheck/
+!services/api/fitcheck/**
+!data/
+!data/catalog/
+!data/catalog/**
+**/.env*
+**/node_modules/
+**/dist/
+**/__pycache__/
+**/*.sqlite3*
