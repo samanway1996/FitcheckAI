@@ -34,6 +34,9 @@ OBSERVATIONS = {
 CHECKS = {**DIMENSIONS, **OBSERVATIONS}
 PLUMBED_CATEGORIES = {Category.WASHING_MACHINE, Category.DISHWASHER}
 PLUMBING_CHECKS = {"water_inlet", "inlet_distance", "drain_connection", "drain_distance", "drain_height"}
+PLACEMENT_BUFFER_MM = 20
+PLACEMENT_AXES = ("width", "depth", "height")
+PACKAGING_CHECKS = {"doorway", "doorway_height", "lift"}
 FACTORS = {"mm": Decimal(1), "cm": Decimal(10), "m": Decimal(1000), "in": Decimal("25.4")}
 
 
@@ -59,22 +62,27 @@ class Evidence(BaseModel):
             raise ValueError("Use an observation for this check")
         return self
 
-    def bounds_mm(self):
+    def bounds_mm(self, *, exact=False):
         if self.low is None or self.unit is None:
             return None
         factor = FACTORS[self.unit]
-        low = int((self.low * factor).to_integral_value(rounding=ROUND_FLOOR))
-        high = int(((self.high or self.low) * factor).to_integral_value(rounding=ROUND_CEILING))
-        return low, high
+        low = self.low * factor
+        high = (self.high or self.low) * factor
+        if exact:
+            return low, high
+        return int(low.to_integral_value(rounding=ROUND_FLOOR)), int(high.to_integral_value(rounding=ROUND_CEILING))
 
 
-def dimensional_limits(sku):
-    placement = sku.get("placementMm") or {}
-    placement_max = sku.get("placementMaxMm") or {}
-    limits = {
-        **{f"placement_{axis}": (value, placement_max.get(axis)) for axis, value in placement.items()},
-        "power_distance": (None, (sku.get("power") or {}).get("cordLengthMm")),
-    }
+def dimensional_limits(sku, placement_buffer):
+    if placement_buffer is None:
+        placement = sku.get("placementMm") or {}
+        placement_max = sku.get("placementMaxMm") or {}
+        limits = {f"placement_{axis}": (placement.get(axis), placement_max.get(axis)) for axis in PLACEMENT_AXES}
+    else:
+        placement = sku.get("productMm") or {}
+        limits = {f"placement_{axis}": (Decimal(str(placement[axis])) + placement_buffer, None)
+                  for axis in PLACEMENT_AXES if placement.get(axis) is not None}
+    limits["power_distance"] = (None, (sku.get("power") or {}).get("cordLengthMm"))
     packaged = sku.get("packagedMm")
     if packaged:
         handling = sku.get("handlingMm", 0)
@@ -130,20 +138,24 @@ def observation_status(field, evidence, requires_lift):
 def evaluate(catalog, recorded, requires_lift):
     results = []
     for sku in catalog:
-        limits = dimensional_limits(sku)
+        built_in = sku.get("formFactor") == "built-in" or sku.get("installationType") == "built-in"
+        placement_buffer = None if built_in else PLACEMENT_BUFFER_MM
+        limits = dimensional_limits(sku, placement_buffer)
+        estimate_packaging = (sku.get("packaging") or {}).get("kind") == "estimate"
         checks = []
         for field, (group, label) in CHECKS.items():
             if (field == "lift" and not requires_lift) or (field in PLUMBING_CHECKS and sku["category"] not in PLUMBED_CATEGORIES):
                 continue
             evidence = recorded.get(field)
             minimum, maximum = limits.get(field, (None, None))
-            bounds = evidence.bounds_mm() if evidence and field in DIMENSIONS else None
+            is_placement = group == "Fit"
+            bounds = evidence.bounds_mm(exact=is_placement) if evidence and field in DIMENSIONS else None
+            estimated = estimate_packaging and field in PACKAGING_CHECKS and minimum is not None
+            estimate_status = None
             if field in DIMENSIONS:
                 status, reason = dimension_status(evidence, bounds, minimum, maximum)
-                if field.startswith("placement_") and minimum is None and maximum is None and bounds:
-                    body_size = (sku.get("productMm") or {}).get(field.removeprefix("placement_"))
-                    if body_size is not None and bounds[1] < body_size:
-                        status, reason = "FAIL", "Even the upper bound is smaller than the appliance body."
+                if is_placement and minimum is None and maximum is None:
+                    reason = "Cabinet-opening dimensions are unavailable." if built_in else "Appliance dimensions are unavailable."
             else:
                 requirement = {"electrical_match": (sku.get("power") or {}).get("supply"),
                                "water_inlet": (sku.get("waterInlet") or {}).get("requirement"),
@@ -152,15 +164,29 @@ def evaluate(catalog, recorded, requires_lift):
                     status, reason = "PENDING", "The manufacturer requirement has not been verified."
                 else:
                     status, reason = observation_status(field, evidence, requires_lift)
+            if estimated:
+                estimate_status = status if bounds else None
+                status = "PENDING"
+                reason = {
+                    "PASS": "The estimated package clears this opening. Verify the boxed dimensions.",
+                    "FAIL": "The estimated package exceeds this opening. Verify the boxed dimensions.",
+                    "PENDING": "The measured range crosses the estimated package size. Verify both measurements.",
+                    None: "Confirm the opening size to compare it with the packaging estimate.",
+                }[estimate_status]
             checks.append({"field": field, "group": group, "label": label, "status": status,
-                           "reason": reason, "requiredMm": minimum, "maximumMm": maximum, "boundsMm": bounds})
+                           "reason": reason,
+                           "requiredMm": float(minimum) if isinstance(minimum, Decimal) else minimum,
+                           "maximumMm": maximum,
+                           "estimated": estimated,
+                           "estimateStatus": estimate_status,
+                           "boundsMm": tuple(map(float, bounds)) if is_placement and bounds else bounds})
         statuses = {item["status"] for item in checks}
         overall = "FAIL" if "FAIL" in statuses else "PENDING" if "PENDING" in statuses else "PASS"
-        results.append({**sku, "status": overall, "checks": checks})
+        results.append({**sku, "status": overall, "checks": checks, "placementBufferMm": placement_buffer})
     return results
 
 
-def next_check(results, reviewed):
+def next_check(results, reviewed, group=None):
     candidates = [sku for sku in results if sku["status"] == "PENDING"]
     if not candidates:
         return None
@@ -171,6 +197,8 @@ def next_check(results, reviewed):
             continue
         pending = [check for sku in candidates for check in sku["checks"]
                    if check["field"] == field and check["status"] == "PENDING"
+                   and (group is None or check["group"] == group)
+                   and not (check["estimated"] and check["boundsMm"])
                    and (check["reason"] != "The manufacturer requirement has not been verified."
                         or field.startswith("placement_") and not check["boundsMm"])]
         if pending:

@@ -57,6 +57,10 @@ def snapshot(state):
         "formFactor": form_factor,
         "products": products,
         "nextCheck": next_check(products, state["skipped"]),
+        "walkthroughChecks": {
+            "delivery": next_check(products, state["skipped"], group="Reach"),
+            "installation": next_check(products, state["skipped"], group="Install"),
+        },
     }
 
 
@@ -88,27 +92,34 @@ def mutate(assessment_id, change):
 
 
 def confirm(assessment_id, revision, operation_id, field, evidence):
-    payload = {"field": field, "evidence": evidence.model_dump(mode="json") if evidence else None}
+    value = evidence.model_dump(mode="json") if evidence else None
+    return save_evidence(assessment_id, revision, operation_id, {field: value}, {"field": field, "evidence": value})
 
+
+def confirm_placement(assessment_id, revision, operation_id, evidence):
+    values = {item.field: item.model_dump(mode="json") for item in evidence}
+    return save_evidence(assessment_id, revision, operation_id, values, {"placements": values})
+
+
+def save_evidence(assessment_id, revision, operation_id, values, payload):
     def change(state):
         if operation_id in state["operations"]:
             if state["operations"][operation_id] != payload:
                 raise RevisionConflict
             return False
-        applicable = (field != "lift" or state["requiresLift"]) and (
-            field not in PLUMBING_CHECKS or state.get("category") in PLUMBED_CATEGORIES
-        )
-        if state["revision"] != revision or not applicable:
+        if state["revision"] != revision:
             raise RevisionConflict
-        if evidence:
-            state["confirmed"][field] = payload["evidence"]
-        else:
-            state["confirmed"].pop(field, None)
         skipped = set(state["skipped"])
-        if evidence:
-            skipped.discard(field)
-        else:
-            skipped.add(field)
+        for field, value in values.items():
+            if ((field == "lift" and not state["requiresLift"])
+                    or (field in PLUMBING_CHECKS and state.get("category") not in PLUMBED_CATEGORIES)):
+                raise RevisionConflict
+            if value:
+                state["confirmed"][field] = value
+                skipped.discard(field)
+            else:
+                state["confirmed"].pop(field, None)
+                skipped.add(field)
         state["skipped"] = sorted(skipped)
         state["revision"] += 1
         state["operations"][operation_id] = payload

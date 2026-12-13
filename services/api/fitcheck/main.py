@@ -9,7 +9,7 @@ import httpx
 from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from . import store
 from .economics import Assumptions, Usage, estimate, project
@@ -51,7 +51,17 @@ class LiveResume(BaseModel):
 class Confirmation(BaseModel):
     revision: int = Field(ge=0)
     operation_id: UUID
-    evidence: Evidence
+    evidence: Evidence | list[Evidence]
+
+    @model_validator(mode="after")
+    def validate_batch(self):
+        if isinstance(self.evidence, list):
+            fields = {item.field for item in self.evidence}
+            if (not 1 <= len(self.evidence) <= 3 or len(fields) != len(self.evidence)
+                    or any(not item.field.startswith("placement_") or item.bounds_mm() is None
+                           for item in self.evidence)):
+                raise ValueError("Provide one measurement with a unit per placement axis")
+        return self
 
 
 class Skip(BaseModel):
@@ -96,6 +106,8 @@ def preferences(assessment_id: UUID, body: Preferences):
 
 @app.post("/api/assessments/{assessment_id}/confirm")
 def confirm(assessment_id: UUID, body: Confirmation):
+    if isinstance(body.evidence, list):
+        return store.confirm_placement(str(assessment_id), body.revision, str(body.operation_id), body.evidence)
     return store.confirm(str(assessment_id), body.revision, str(body.operation_id),
                          body.evidence.field, body.evidence)
 
@@ -134,16 +146,40 @@ def cost(assessment_id: UUID, rehearsal_id: UUID | None = None):
 
 SYSTEM_INSTRUCTION = """You are FitCheck, an appliance fit guide. Support refrigerators,
 washing machines, dishwashers and microwave ovens. Save explicit category, budget,
-style and lift preferences. Ask one short question at a time. Use camera frames
+and style preferences. Ask one short question at a time. First collect and confirm
+placement width, depth and height; follow the app's next field. If the user
+gives multiple placement dimensions in one reply, use propose_placement once
+with every dimension they stated, read the whole set back, and wait for one yes.
+For a single placement dimension use propose_measurement unless the app has already
+displayed that measurement for confirmation. The app independently records clear
+placement values from the final transcript. Listen for its saved-status update.
+Before all three
+are confirmed, do not show, name or recommend any models, even when asked.
+After showing options, offer to check the delivery route if the app says
+offerRoute. The app displays the offer and captures permission, so ask in the
+user's language and wait for its decision. When the app gives the next prompt
+after approval, ask it immediately. Permission is not a route measurement.
+Wait for app approval before asking about the
+doorway, lift, steps or route, or saving lift preferences. If the user declines,
+continue without route questions unless they explicitly ask to check the route.
+Give priority to the app's next question or field over earlier conversation. Use camera frames
 for visible context only. Never guess measurements, wiring or plumbing safety.
 Use propose_measurement for stated values with units, and propose_observation for
 reported installation evidence. Read it back and wait for a clear yes; the app
 confirms it. Repeat for corrections. Use the backend's verdicts and next check.
 When needed, use show_product for one model's specifications, get_assessment for
-a shortlist. Unknown dimensions, clearances, prices and requirements stay unknown.
+a shortlist. Explain freestanding placement results using the app's 2 cm total
+buffer per dimension. Use cabinet-opening dimensions for built-in models.
+Estimated packaging may illustrate a possible route problem, but final delivery
+checks stay pending until boxed dimensions are verified. Identify list prices as
+references, and report unverified electrical or plumbing values as unknown.
 Use measured cord/hose paths; ask about the model's manual for hookup approval.
-Allow language switches, interruptions and skips. Show a summary on request, and
-request staff review only when asked. Keep answers to one or two sentences."""
+Allow language switches, interruptions and skips. Use show_summary for final
+recommendations and read the app's result. Recommend only verified models.
+When the result is pending, explain that listed models still need checks.
+Never recommend a model with a failed check, even if its placement passes.
+With no match, say so. Request staff review only when asked.
+Keep answers to one or two sentences."""
 
 
 def require_live_access(supplied):
@@ -183,6 +219,14 @@ async def live_token(response: Response, body: LiveResume | None = None, x_fitch
                  "low": {"type": "NUMBER"}, "high": {"type": "NUMBER"},
                  "unit": {"type": "STRING", "enum": ["mm", "cm", "m", "in"]}},
                  "required": ["field", "low", "unit"]}},
+            {"name": "propose_placement", "behavior": "BLOCKING",
+             "description": "Propose every explicitly stated placement measurement in one confirmation. Include only supplied axes.",
+             "parameters": {"type": "OBJECT", "properties": {"measurements": {"type": "ARRAY", "items": {
+                 "type": "OBJECT", "properties": {
+                     "field": {"type": "STRING", "enum": ["placement_width", "placement_depth", "placement_height"]},
+                     "low": {"type": "NUMBER"}, "high": {"type": "NUMBER"},
+                     "unit": {"type": "STRING", "enum": ["mm", "cm", "m", "in"]}},
+                 "required": ["field", "low", "unit"]}}}, "required": ["measurements"]}},
             {"name": "propose_observation", "behavior": "BLOCKING",
              "description": "Present customer-confirmed route, outlet, electrical, water inlet, or drain evidence for readback.",
              "parameters": {"type": "OBJECT", "properties": {
