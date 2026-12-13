@@ -5,10 +5,11 @@ from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
-from .feasibility import Evidence, evaluate, next_check
+from .feasibility import PLUMBED_CATEGORIES, PLUMBING_CHECKS, Category, Evidence, evaluate, next_check
 
 ROOT = Path(__file__).resolve().parents[3]
-CATALOG = json.loads((ROOT / "data/catalog/demo.json").read_text())
+CATALOG = [sku for name in ("demo.json", "manufacturer.json")
+           for sku in json.loads((ROOT / "data/catalog" / name).read_text())]
 
 
 class MissingAssessment(Exception):
@@ -39,19 +40,31 @@ def load(database, assessment_id):
 
 
 def snapshot(state):
-    catalog = [sku for sku in CATALOG if sku["price"] <= state["budgetInr"]]
+    category = state.get("category", Category.REFRIGERATOR)
+    door_style = state.get("doorStyle")
+    form_factor = state.get("formFactor")
+    catalog = [sku for sku in CATALOG
+               if sku["category"] == category
+               and (sku["price"] is None or sku["price"] <= state["budgetInr"])
+               and (category != Category.REFRIGERATOR or door_style is None or sku.get("doorStyle") == door_style)
+               and (form_factor is None or sku.get("formFactor") == form_factor
+                    or form_factor == "built-in" and sku.get("installationType") == "built-in")]
     evidence = {field: Evidence.model_validate(item) for field, item in state["confirmed"].items()}
     products = evaluate(catalog, evidence, state["requiresLift"])
-    return {key: value for key, value in state.items() if key != "operations"} | {
+    return {key: value for key, value in state.items() if key not in {"operations", "siteEvidence"}} | {
+        "category": category,
+        "doorStyle": door_style,
+        "formFactor": form_factor,
         "products": products,
         "nextCheck": next_check(products, state["skipped"]),
     }
 
 
-def create(budget, requires_lift, order_id):
+def create(budget, requires_lift, order_id, category, door_style, form_factor=None):
     state = {
         "id": str(uuid4()), "orderId": order_id, "revision": 0, "budgetInr": budget,
-        "requiresLift": requires_lift, "confirmed": {}, "skipped": [],
+        "requiresLift": requires_lift, "category": category, "doorStyle": door_style,
+        "formFactor": form_factor, "confirmed": {}, "skipped": [],
         "operations": {}, "review": None, "usage": {},
     }
     with connection() as database:
@@ -82,7 +95,10 @@ def confirm(assessment_id, revision, operation_id, field, evidence):
             if state["operations"][operation_id] != payload:
                 raise RevisionConflict
             return False
-        if state["revision"] != revision or (field == "lift" and not state["requiresLift"]):
+        applicable = (field != "lift" or state["requiresLift"]) and (
+            field not in PLUMBING_CHECKS or state.get("category") in PLUMBED_CATEGORIES
+        )
+        if state["revision"] != revision or not applicable:
             raise RevisionConflict
         if evidence:
             state["confirmed"][field] = payload["evidence"]
@@ -101,9 +117,14 @@ def confirm(assessment_id, revision, operation_id, field, evidence):
     return mutate(assessment_id, change)
 
 
-def update_preferences(assessment_id, revision, operation_id, budget, requires_lift):
+def update_preferences(assessment_id, revision, operation_id, budget, requires_lift, category, door_style, form_factor=None):
     preferences = {key: value for key, value in
-                   (("budgetInr", budget), ("requiresLift", requires_lift)) if value is not None}
+                   (("budgetInr", budget), ("requiresLift", requires_lift),
+                    ("category", category), ("doorStyle", door_style), ("formFactor", form_factor)) if value is not None}
+    if door_style == "any":
+        preferences["doorStyle"] = None
+    if form_factor == "any":
+        preferences["formFactor"] = None
     payload = {"preferences": preferences}
 
     def change(state):
@@ -113,8 +134,19 @@ def update_preferences(assessment_id, revision, operation_id, budget, requires_l
             return False
         if state["revision"] != revision:
             raise RevisionConflict
-        if all(state[key] == value for key, value in preferences.items()):
+        if all(state.get(key) == value for key, value in preferences.items()):
             return False
+        prior_category = state.get("category", Category.REFRIGERATOR)
+        next_category = preferences.get("category", prior_category)
+        if "formFactor" in preferences and preferences["formFactor"] is not None and "doorStyle" not in preferences:
+            state["doorStyle"] = None
+        if "doorStyle" in preferences and preferences["doorStyle"] is not None and "formFactor" not in preferences:
+            state["formFactor"] = None
+        if next_category != prior_category:
+            state["formFactor"] = None
+            sites = state.setdefault("siteEvidence", {})
+            sites[prior_category] = {key: state[key] for key in ("confirmed", "skipped", "review")}
+            state.update(sites.pop(next_category, {"confirmed": {}, "skipped": [], "review": None}))
         state.update(preferences)
         state["revision"] += 1
         state["operations"][operation_id] = payload

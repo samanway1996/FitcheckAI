@@ -1,0 +1,637 @@
+[
+  {
+    "id": "DT8S",
+    "name": "Voltas Beko 8-Place Countertop",
+    "category": "dishwasher",
+    "formFactor": "countertop",
+    "price": null,
+    "placeSettings": 8,
+    "productMm": {
+      "width": 550,
+      "depth": 500,
+      "height": 590
+    },
+    "packagedMm": null,
+    "placementMm": null,
+    "placementMaxMm": null,
+    "power": {
+      "cordLengthMm": null,
+      "supply": null
+    },
+    "source": "Voltas Beko India manual",
+    "sourceUrl": "https://www.voltasbeko.com/media/manuals/DT8S.pdf",
+    "waterInlet": {
+      "requirement": "0.04–1.0 MPa water supply"
+    },
+    "drain": {
+      "requirement": "Sink or drain pipe at least 40 mm in diameter",
+      "heightMm": {
+        "max": 749
+      }
+    }
+  },
+  {
+    "id": "SMV6HMX01I",
+    "name": "Bosch Series 6 15-Place Integrated",
+    "category": "dishwasher",
+    "formFactor": "built-in",
+    "price": null,
+    "placeSettings": 15,
+    "productMm": {
+      "width": 598,
+      "depth": 550,
+      "height": 815
+    },
+    "packagedMm": {
+      "width": 660,
+      "depth": 680,
+      "height": 870
+    },
+    "placementMm": {
+      "width": 600,
+      "depth": 550,
+      "height": 815
+    },
+    "placementMaxMm": {
+      "width": null,
+      "depth": null,
+      "height": 875
+    },
+    "power": {
+      "cordLengthMm": 1750,
+      "supply": "220–240 V, 50/60 Hz, India 16 A plug"
+    },
+    "source": "Bosch India",
+    "sourceUrl": "https://media3.bosch-home.com/Documents/specsheet/en-IN/SMV6HMX01I.pdf",
+    "waterInlet": {
+      "requirement": "50–1000 kPa, minimum 10 L/min",
+      "hoseLengthMm": 1500
+    },
+    "drain": {
+      "hoseLengthMm": 1900
+    }
+  },
+  {
+    "id": "SPV2HKX42G",
+    "name": "Bosch Series 2 45 cm Slimline",
+    "category": "dishwasher",
+    "formFactor": "slimline",
+    "price": null,
+    "placeSettings": 10,
+    "productMm": {
+      "width": 448,
+      "depth": 550,
+      "height": 815
+    },
+    "packagedMm": null,
+    "placementMm": {
+      "width": 450,
+      "depth": 550,
+      "height": 815
+    },
+    "placementMaxMm": {
+      "width": null,
+      "depth": null,
+      "height": 875
+    },
+    "power": {
+      "cordLengthMm": 1750,
+      "supply": "220–240 V, 50/60 Hz, UK plug"
+    },
+    "source": "Bosch UK",
+    "sourceUrl": "https://media3.bosch-home.com/Documents/specsheet/en-GB/SPV2HKX42G.pdf",
+    "market": "UK",
+    "installationType": "built-in",
+    "waterInlet": {
+      "hoseLengthMm": 1650
+    },
+    "drain": {
+      "requirement": "Siphon outlet connection",
+      "hoseLengthMm": 2050
+    }
+  },
+  {
+    "id": "NEPTUNE-VX",
+    "name": "IFB Neptune VX 12-Place Freestanding",
+    "category": "dishwasher",
+    "formFactor": "freestanding",
+    "price": null,
+    "placeSettings": 12,
+    "productMm": {
+      "width": 596,
+      "depth": 598,
+      "height": 845
+    },
+    "packagedMm": null,
+    "placementMm": null,
+    "placementMaxMm": null,
+    "power": {
+      "cordLengthMm": null,
+      "supply": null
+    },
+    "source": "IFB India",
+    "sourceUrl": "https://www.ifbappliances.com/neptune-vx"
+  },
+  {
+    "id": "NN-ST266BFDG",
+    "name": "Panasonic 20 L Compact Solo",
+    "category": "microwave",
+    "formFactor": "solo",
+    "price": null,
+    "productMm": {
+      "width": 440,
+      "depth": 346,
+      "height": 259
+    },
+    "packagedMm": null,
+    "placementMm": null,
+    "placementMaxMm": null,
+    "power": {
+      "cordLengthMm": null,
+      "supply": null
+    },
+    "source": "Panasonic India",
+    "sourceUrl": "https://www.panasonic.com/in/consumer/home-appliances/microwave-ovens/solo/nn-st266b.html",
+    "capacityL": 20
+  },
+  {
+    "id": "MS23K3513AK",
+    "name": "Samsung 23 L Solo",
+    "category": "microwave",
+    "formFactor": "solo",
+    "price": null,
+    "capacityL": 23,
+    "productMm": {
+      "width": 489,
+      "depth": 374,
+      "height": 275
+    },
+    "packagedMm": {
+      "width": 552,
+      "depth": 423,
+      "height": 326
+    },
+    "placementMm": {
+      "width": 689,
+      "depth": 474,
+      "height": 475
+    },
+    "placementMaxMm": null,
+    "power": {
+      "cordLengthMm": null,
+      "supply": "230 V AC, 50 Hz"
+    },
+    "source": "Samsung India",
+    "sourceUrl": "https://www.samsung.com/in/microwave-ovens/solo/23-litre-solo-microwave-oven-ms23k3513ak/",
+    "installationSourceUrl": "https://downloadcenter.samsung.com/content/UM/202311/20231120163243474/DE68-04546A-03_IB_FULL_MS23K3513AK_TL_EN.pdf"
+  },
+  {
+    "id": "MG23K3515AK",
+    "name": "Samsung 23 L Grill",
+    "category": "microwave",
+    "formFactor": "grill",
+    "price": null,
+    "capacityL": 23,
+    "productMm": {
+      "width": 489,
+      "depth": 392,
+      "height": 275
+    },
+    "packagedMm": {
+      "width": 552,
+      "depth": 423,
+      "height": 326
+    },
+    "placementMm": {
+      "width": 689,
+      "depth": 492,
+      "height": 475
+    },
+    "placementMaxMm": null,
+    "power": {
+      "cordLengthMm": null,
+      "supply": "230 V AC, 50 Hz"
+    },
+    "source": "Samsung India",
+    "sourceUrl": "https://www.samsung.com/in/microwave-ovens/grill/23-litre-grill-microwave-oven-mg23k3515ak/",
+    "installationSourceUrl": "https://downloadcenter.samsung.com/content/UM/201806/20180621184535122/MG23K3515AK_TL_DE68-04421M-00_EN.pdf"
+  },
+  {
+    "id": "MC28A5145VK",
+    "name": "Samsung 28 L Convection",
+    "category": "microwave",
+    "formFactor": "convection",
+    "price": null,
+    "capacityL": 28,
+    "productMm": {
+      "width": 517,
+      "depth": 475.6,
+      "height": 310
+    },
+    "packagedMm": {
+      "width": 586,
+      "depth": 518,
+      "height": 371
+    },
+    "placementMm": {
+      "width": 717,
+      "depth": 575.6,
+      "height": 510
+    },
+    "placementMaxMm": null,
+    "power": {
+      "cordLengthMm": null,
+      "supply": "230 V AC, 50 Hz"
+    },
+    "source": "Samsung India",
+    "sourceUrl": "https://www.samsung.com/in/microwave-ovens/convection/mw5100h-mc28a5135ck-moisture-sensor-slimfry-ceramic-enamel-cavity-with-10-year-warranty-curd-making-mc28a5145vk-tl/",
+    "installationSourceUrl": "https://downloadcenter.samsung.com/content/UM/202304/20230405143942242/DE68-04362C-01_IB_MW5100H_TL_EN_230330_SCMS.pdf"
+  },
+  {
+    "id": "BFL553MS0I",
+    "name": "Bosch Series 4 25 L Built-in",
+    "category": "microwave",
+    "formFactor": "built-in",
+    "price": null,
+    "capacityL": 25,
+    "productMm": {
+      "width": 594,
+      "depth": 388,
+      "height": 382
+    },
+    "packagedMm": {
+      "width": 460,
+      "depth": 660,
+      "height": 470
+    },
+    "placementMm": {
+      "width": 560,
+      "depth": 550,
+      "height": 380
+    },
+    "placementMaxMm": {
+      "width": 568,
+      "depth": null,
+      "height": 382
+    },
+    "power": {
+      "cordLengthMm": 1300,
+      "supply": "220–230 V, India 16 A plug"
+    },
+    "source": "Bosch India",
+    "sourceUrl": "https://www.bosch-home.in/en/product/cooking-baking/built-in-microwaves/builtinmicrowave/BFL553MS0I"
+  },
+  {
+    "id": "HRD-55KS",
+    "name": "Haier 42 L Mini Bar",
+    "category": "refrigerator",
+    "formFactor": "compact",
+    "price": null,
+    "capacityL": 42,
+    "productMm": {
+      "width": 445,
+      "depth": 475,
+      "height": 510
+    },
+    "packagedMm": null,
+    "placementMm": null,
+    "placementMaxMm": null,
+    "power": {
+      "cordLengthMm": null,
+      "supply": null
+    },
+    "source": "Haier India",
+    "sourceUrl": "https://www.haier.com/in/refrigerators/42-litres-mini-bar-refrigerator-hrd-55ks.shtml",
+    "doorStyle": "single"
+  },
+  {
+    "id": "GL-D201ABCD",
+    "name": "LG 185 L Single Door",
+    "category": "refrigerator",
+    "formFactor": "single-door",
+    "price": null,
+    "capacityL": 185,
+    "productMm": {
+      "width": 534,
+      "depth": 650,
+      "height": 1277
+    },
+    "packagedMm": null,
+    "placementMm": null,
+    "placementMaxMm": null,
+    "power": {
+      "cordLengthMm": null,
+      "supply": null
+    },
+    "source": "LG India",
+    "sourceUrl": "https://www.lg.com/in/refrigerators/single-door-refrigerators/gl-d201abcd/",
+    "doorStyle": "single"
+  },
+  {
+    "id": "RT28C3022CU",
+    "name": "Samsung 236 L Top Freezer",
+    "category": "refrigerator",
+    "formFactor": "top-freezer",
+    "price": null,
+    "capacityL": 236,
+    "productMm": {
+      "width": 555,
+      "depth": 637,
+      "height": 1540
+    },
+    "packagedMm": {
+      "width": 606,
+      "depth": 725,
+      "height": 1610
+    },
+    "placementMm": null,
+    "placementMaxMm": null,
+    "power": {
+      "cordLengthMm": null,
+      "supply": null
+    },
+    "source": "Samsung India",
+    "sourceUrl": "https://www.samsung.com/in/refrigerators/double-door/rt3000th-digital-inverter-compressor-with-20-year-warranty-236l-blue-rt28c3022cu-hl/",
+    "doorStyle": "double"
+  },
+  {
+    "id": "HRB-3501BS-P",
+    "name": "Haier 300 L Bottom Freezer",
+    "category": "refrigerator",
+    "formFactor": "bottom-freezer",
+    "price": null,
+    "capacityL": 300,
+    "productMm": {
+      "width": 595,
+      "depth": 641,
+      "height": 1600
+    },
+    "packagedMm": {
+      "width": 654,
+      "depth": 750,
+      "height": 1650
+    },
+    "placementMm": null,
+    "placementMaxMm": null,
+    "power": {
+      "cordLengthMm": null,
+      "supply": null
+    },
+    "source": "Haier India",
+    "sourceUrl": "https://www.haier.com/in/refrigerators/haier-300l-1star-brushline-silver-finish-bottom-mounted-frostfree-refrigerator.shtml",
+    "doorStyle": "double"
+  },
+  {
+    "id": "GL-N342SDSY",
+    "name": "LG 322 L Top Freezer",
+    "category": "refrigerator",
+    "formFactor": "top-freezer",
+    "price": null,
+    "capacityL": 322,
+    "productMm": {
+      "width": 600,
+      "depth": 710,
+      "height": 1660
+    },
+    "packagedMm": null,
+    "placementMm": null,
+    "placementMaxMm": null,
+    "power": {
+      "cordLengthMm": null,
+      "supply": null
+    },
+    "source": "LG India",
+    "sourceUrl": "https://www.lg.com/in/refrigerators/double-door-refrigerators/gl-n342sdsy/",
+    "doorStyle": "double"
+  },
+  {
+    "id": "HRT-683KGU1",
+    "name": "Haier 598 L Triple Door",
+    "category": "refrigerator",
+    "formFactor": "multi-door",
+    "price": null,
+    "productMm": {
+      "width": 905,
+      "depth": 697,
+      "height": 1775
+    },
+    "packagedMm": {
+      "width": 980,
+      "depth": 775,
+      "height": 1920
+    },
+    "placementMm": null,
+    "placementMaxMm": null,
+    "power": {
+      "cordLengthMm": null,
+      "supply": null
+    },
+    "source": "Haier India",
+    "sourceUrl": "https://www.haier.com/in/refrigerators/haier-598l-3-door-convertible-side-by-side-refrigerator-with-wifi-enabled-smart-sense.shtml",
+    "capacityL": 598,
+    "doorStyle": "multi-door",
+    "doorCount": 3
+  },
+  {
+    "id": "RS76CG8003S9",
+    "name": "Samsung 653 L Side-by-Side",
+    "category": "refrigerator",
+    "formFactor": "side-by-side",
+    "price": null,
+    "capacityL": 653,
+    "productMm": {
+      "width": 912,
+      "depth": 716,
+      "height": 1780
+    },
+    "packagedMm": {
+      "width": 972,
+      "depth": 776,
+      "height": 1900
+    },
+    "placementMm": null,
+    "placementMaxMm": null,
+    "power": {
+      "cordLengthMm": null,
+      "supply": null
+    },
+    "source": "Samsung India",
+    "sourceUrl": "https://www.samsung.com/in/refrigerators/side-by-side/rs8000cch-side-by-side-smart-conversion-696l-silver-rs76cg8003s9hl/",
+    "doorStyle": "side-by-side"
+  },
+  {
+    "id": "RF65DB90BD12TL",
+    "name": "Samsung 650 L Four-Door French Door",
+    "category": "refrigerator",
+    "formFactor": "french-door",
+    "price": null,
+    "capacityL": 650,
+    "productMm": {
+      "width": 912,
+      "depth": 731,
+      "height": 1850
+    },
+    "packagedMm": {
+      "width": 972,
+      "depth": 776,
+      "height": 1990
+    },
+    "placementMm": null,
+    "placementMaxMm": null,
+    "power": {
+      "cordLengthMm": null,
+      "supply": null
+    },
+    "source": "Samsung India",
+    "sourceUrl": "https://www.samsung.com/in/refrigerators/french-door/rf9000d-rf9000dc-t-style-french-door-beverage-center-650l-clean-white-rf65db90bd12tl/",
+    "doorStyle": "french",
+    "doorCount": 4
+  },
+  {
+    "id": "HRB-600PW",
+    "name": "Haier Lumiere 520 L Four Door",
+    "category": "refrigerator",
+    "formFactor": "multi-door",
+    "price": null,
+    "productMm": {
+      "width": 830,
+      "depth": 635,
+      "height": 1900
+    },
+    "packagedMm": null,
+    "placementMm": null,
+    "placementMaxMm": null,
+    "power": {
+      "cordLengthMm": null,
+      "supply": null
+    },
+    "source": "Haier India",
+    "sourceUrl": "https://www.haier.com/in/refrigerators/haier-vouge-lumiere-520l-pearl-white-4-door-convertable-refrigerator.shtml",
+    "capacityL": 520,
+    "doorStyle": "multi-door",
+    "doorCount": 4
+  },
+  {
+    "id": "WAT286H8IN",
+    "name": "Bosch Series 6 8 kg Front Load",
+    "category": "washing_machine",
+    "formFactor": "front-load",
+    "price": null,
+    "productMm": {
+      "width": 598,
+      "depth": 590,
+      "height": 848
+    },
+    "packagedMm": {
+      "width": 650,
+      "depth": 680,
+      "height": 870
+    },
+    "placementMm": null,
+    "placementMaxMm": null,
+    "power": {
+      "cordLengthMm": 1600,
+      "supply": "220–240 V, 50 Hz, India 10 A plug"
+    },
+    "source": "Bosch India",
+    "sourceUrl": "https://media3.bosch-home.com/Documents/specsheet/en-IN/WAT286H8IN.pdf",
+    "capacityKg": 8,
+    "loadStyle": "front",
+    "waterInlet": {
+      "hoseLengthMm": 1499
+    }
+  },
+  {
+    "id": "FHB1207Z2M",
+    "name": "LG 7 kg Slim Front Load",
+    "category": "washing_machine",
+    "formFactor": "front-load",
+    "price": null,
+    "capacityKg": 7,
+    "productMm": {
+      "width": 600,
+      "depth": 440,
+      "height": 850
+    },
+    "packagedMm": null,
+    "placementMm": null,
+    "placementMaxMm": null,
+    "power": {
+      "cordLengthMm": null,
+      "supply": null
+    },
+    "source": "LG India",
+    "sourceUrl": "https://www.lg.com/in/laundry/front-loading-washing-machines/fhb1207z2m/",
+    "loadStyle": "front"
+  },
+  {
+    "id": "FHD1207STB",
+    "name": "LG 12 kg Washer Dryer",
+    "category": "washing_machine",
+    "formFactor": "washer-dryer",
+    "price": null,
+    "capacityKg": 12,
+    "productMm": {
+      "width": 600,
+      "depth": 565,
+      "height": 850
+    },
+    "packagedMm": null,
+    "placementMm": null,
+    "placementMaxMm": null,
+    "power": {
+      "cordLengthMm": null,
+      "supply": null
+    },
+    "source": "LG India",
+    "sourceUrl": "https://www.lg.com/in/laundry/washer-dryers/fhd1207stb/",
+    "loadStyle": "front",
+    "dryCapacityKg": 7
+  },
+  {
+    "id": "T80SKSF1Z",
+    "name": "LG 8 kg Top Load",
+    "category": "washing_machine",
+    "formFactor": "top-load",
+    "price": null,
+    "capacityKg": 8,
+    "productMm": {
+      "width": 540,
+      "depth": 560,
+      "height": 910
+    },
+    "packagedMm": null,
+    "placementMm": null,
+    "placementMaxMm": null,
+    "power": {
+      "cordLengthMm": null,
+      "supply": null
+    },
+    "source": "LG India",
+    "sourceUrl": "https://www.lg.com/in/laundry/top-loading-washing-machines/t80sksf1z/lgsubscribe-buy/",
+    "loadStyle": "top"
+  },
+  {
+    "id": "P7510RRAZ",
+    "name": "LG 7.5 kg Semi-Automatic Twin Tub",
+    "category": "washing_machine",
+    "formFactor": "twin-tub",
+    "price": null,
+    "capacityKg": 7.5,
+    "productMm": {
+      "width": 795,
+      "depth": 480,
+      "height": 975
+    },
+    "packagedMm": null,
+    "placementMm": null,
+    "placementMaxMm": null,
+    "power": {
+      "cordLengthMm": null,
+      "supply": null
+    },
+    "source": "LG India",
+    "sourceUrl": "https://www.lg.com/in/laundry/semi-automatic-washing-machines/p7510rraz/",
+    "loadStyle": "top"
+  }
+]

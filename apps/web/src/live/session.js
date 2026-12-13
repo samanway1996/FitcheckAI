@@ -3,7 +3,28 @@ import workletUrl from './capture.worklet.js?url';
 import { liveSocketUrl } from './socket';
 
 function base64(buffer) {
-  return btoa(Array.from(new Uint8Array(buffer), byte => String.fromCharCode(byte)).join(''));
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  for (let index = 0; index < bytes.length; index += 8192) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + 8192));
+  }
+  return btoa(binary);
+}
+
+const audioBacklogLimit = 48000;
+const videoBacklogLimit = 12000;
+const frameRefreshMs = 6500;
+
+function changedFrame(previous, current) {
+  if (!previous) return true;
+  let changed = 0;
+  for (let index = 0; index < current.length; index += 4) {
+    const diff = Math.abs(current[index] - previous[index]) +
+      Math.abs(current[index + 1] - previous[index + 1]) +
+      Math.abs(current[index + 2] - previous[index + 2]);
+    if (diff > 48) changed += 1;
+  }
+  return changed >= current.length / 4 * 0.075;
 }
 
 export class LiveSession {
@@ -16,14 +37,17 @@ export class LiveSession {
     this.outputText = '';
     this.nextAudio = 0;
     this.frames = 0;
-    this.messages = Promise.resolve();
+    this.retryCount = 0;
+    this.queuedText = [];
   }
 
-  async start(getToken, context) {
+  async start(getToken, context, authorize) {
+    this.getToken = getToken;
+    this.context = context;
     this.startedAt = performance.now();
     try {
       this.audio = new AudioContext();
-      await this.audio.resume();
+      await Promise.all([this.audio.resume(), authorize()]);
       if (this.closed) return;
       this.stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
@@ -33,45 +57,107 @@ export class LiveSession {
         this.stream.getTracks().forEach(track => track.stop());
         return;
       }
-      const [credentials] = await Promise.all([getToken(), this.audio.audioWorklet.addModule(workletUrl)]);
-      if (this.closed) return;
-      this.model = credentials.setup.model.replace(/^models\//, '');
-      this.socket = new WebSocket(liveSocketUrl(credentials.token));
-      this.socket.onopen = () => this.send({ setup: credentials.setup });
-      this.socket.onmessage = event => {
-        this.messages = this.messages.then(async () => {
-          if (this.closed) return;
-          const raw = typeof event.data === 'string' ? event.data : await event.data.text();
-          if (!this.closed) this.receive(JSON.parse(raw), context);
-        }).catch(() => this.callbacks.onError('An invalid Live response was received.'));
-      };
-      this.socket.onclose = event => {
-        if (!this.closed) this.callbacks.onError(`Voice connection closed (${event.code}). Reconnect or continue by typing.`);
-        this.close();
-      };
-      this.setupTimer = setTimeout(() => {
-        this.callbacks.onError('Voice is taking too long to connect. You can retry or type.');
-        this.close();
-      }, 12000);
+      const [credentials] = await Promise.all([this.getToken(), this.audio.audioWorklet.addModule(workletUrl)]);
+      if (!this.closed) this.connect(credentials);
     } catch (error) {
       this.close();
       throw error;
     }
   }
 
-  receive(message, context) {
+  connect(credentials, handle) {
+    this.model = credentials.setup.model.replace(/^models\//, '');
+    const socket = new WebSocket(liveSocketUrl(credentials.token));
+    this.socket = socket;
+    let messages = Promise.resolve();
+    socket.onopen = () => this.send({ setup: credentials.setup });
+    socket.onmessage = event => {
+      messages = messages.then(async () => {
+        if (this.closed || this.socket !== socket) return;
+        const raw = typeof event.data === 'string' ? event.data : await event.data.text();
+        if (!this.closed && this.socket === socket) this.receive(JSON.parse(raw), handle);
+      }).catch(() => {
+        if (!this.closed && this.socket === socket) this.callbacks.onError('An invalid Live response was received.');
+      });
+    };
+    socket.onclose = event => {
+      if (this.closed || this.socket !== socket) return;
+      if (handle && !this.ready) this.resumeHandle = null;
+      if (this.connectedOnce) {
+        this.reconnect();
+      } else {
+        this.callbacks.onError(`Voice connection closed (${event.code}). Reconnect or continue by typing.`);
+        this.close();
+      }
+    };
+    this.setupTimer = setTimeout(() => {
+      if (this.closed || this.socket !== socket) return;
+      if (handle) this.resumeHandle = null;
+      if (this.connectedOnce) {
+        this.reconnect();
+      } else {
+        this.callbacks.onError('Voice is taking too long to connect. You can retry or type.');
+        this.close();
+      }
+    }, 12000);
+  }
+
+  async reconnect() {
+    if (this.closed || this.reconnecting) return;
+    if (++this.retryCount > 3) {
+      this.callbacks.onError('Voice could not reconnect. You can retry or continue by typing.');
+      this.close();
+      return;
+    }
+    this.reconnecting = true;
+    this.ready = false;
+    this.goingAway = false;
+    clearTimeout(this.goAwayTimer);
+    clearTimeout(this.setupTimer);
+    const socket = this.socket;
+    this.socket = null;
+    if (socket?.readyState < WebSocket.CLOSING) socket.close();
+    for (const controller of this.pendingTools.values()) controller.abort();
+    this.callbacks.onStatus('reconnecting');
+    const handle = this.resumeHandle;
+    this.lastFrame = null;
+    this.startedAt = performance.now();
+    try {
+      const credentials = await this.getToken(handle);
+      if (this.closed) return;
+      this.reconnecting = false;
+      this.connect(credentials, handle);
+    } catch (error) {
+      if (this.closed) return;
+      this.reconnecting = false;
+      if (handle && error.status !== 403) {
+        this.resumeHandle = null;
+        this.reconnect();
+      } else {
+        this.callbacks.onError(error.message);
+        this.close();
+      }
+    }
+  }
+
+  receive(message, handle) {
     if (message.setupComplete) {
       clearTimeout(this.setupTimer);
       this.ready = true;
+      this.connectedOnce = true;
       this.callbacks.onMetric('setup', performance.now() - this.startedAt);
       this.callbacks.onStatus('live', this.model);
-      this.text(context());
-      this.startCapture();
+      if (!handle) this.text(this.context());
+      for (const text of this.queuedText.splice(0)) this.text(text);
+      if (!this.capture) this.startCapture();
     }
-    if (message.goAway) {
-      this.callbacks.onError('The Live session is ending. Start Live again to continue.');
-      this.close();
-      return;
+    const update = message.sessionResumptionUpdate;
+    if (update?.resumable && update.newHandle) this.resumeHandle = update.newHandle;
+    if (message.goAway && !this.goingAway) {
+      this.goingAway = true;
+      const seconds = Number.parseFloat(message.goAway.timeLeft);
+      this.goAwayTimer = setTimeout(() => this.reconnect(), Number.isFinite(seconds)
+        ? Math.min(4000, Math.max(0, seconds * 1000 - 500)) : 2000);
     }
 
     const content = message.serverContent;
@@ -88,6 +174,7 @@ export class LiveSession {
       this.lastSpeechEnd = undefined;
       this.firstReply = undefined;
       this.usedTool = false;
+      this.lastFrame = null;
       if (!this.inputText) this.inputContext = this.callbacks.inputContext();
     }
     if (event === 'ACTIVITY_END') this.lastSpeechEnd = performance.now();
@@ -119,6 +206,7 @@ export class LiveSession {
 
     if (message.usageMetadata) this.turnUsage = message.usageMetadata;
     if (content?.turnComplete) {
+      this.retryCount = 0;
       if (this.firstReply !== undefined) {
         this.callbacks.onMetric(this.usedTool ? 'firstAudioWithTool' : 'firstAudio', this.firstReply);
       }
@@ -126,6 +214,7 @@ export class LiveSession {
       this.usedTool = false;
       if (this.turnUsage) this.callbacks.onUsage(this.model, this.turnUsage);
       this.turnUsage = null;
+      if (this.goingAway) this.reconnect();
     }
   }
 
@@ -142,6 +231,7 @@ export class LiveSession {
   }
 
   async respondToTools(calls) {
+    const socket = this.socket;
     const responses = await Promise.all(calls.map(async call => {
       const controller = new AbortController();
       const started = performance.now();
@@ -156,11 +246,11 @@ export class LiveSession {
           id: call.id, name: call.name, response: { error: 'The app could not run that request.' },
         };
       } finally {
-        this.pendingTools.delete(call.id);
+        if (this.pendingTools.get(call.id) === controller) this.pendingTools.delete(call.id);
       }
     }));
     const functionResponses = responses.filter(Boolean);
-    if (functionResponses.length && !this.closed) this.send({ toolResponse: { functionResponses } });
+    if (functionResponses.length && this.ready && this.socket === socket) this.send({ toolResponse: { functionResponses } });
   }
 
   mute(value) {
@@ -171,12 +261,13 @@ export class LiveSession {
 
   async startCamera() {
     const stream = await navigator.mediaDevices.getUserMedia({
-      audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 640 } },
+      audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 640 }, frameRate: { ideal: 12, max: 20 } },
     });
     if (this.closed) {
       stream.getTracks().forEach(track => track.stop());
       return false;
     }
+    this.lastFrame = null;
     this.camera = stream;
     this.video.srcObject = stream;
     return true;
@@ -193,22 +284,49 @@ export class LiveSession {
     this.capture = new AudioWorkletNode(this.audio, 'fitcheck-capture');
     this.input.connect(this.capture).connect(this.audio.destination);
     this.capture.port.onmessage = ({ data }) => {
-      if (this.ready && !this.muted && this.socket?.bufferedAmount < 128000) {
+      if (this.ready && !this.muted && this.socket?.bufferedAmount < audioBacklogLimit) {
         this.send({ realtimeInput: { audio: { data: base64(data), mimeType: 'audio/pcm;rate=16000' } } });
       }
     };
     const canvas = document.createElement('canvas');
+    const sample = document.createElement('canvas');
+    sample.width = 24;
+    sample.height = 18;
+    const sampleContext = sample.getContext('2d', { willReadFrequently: true });
     const context = canvas.getContext('2d');
-    this.frameTimer = setInterval(() => {
+    this.frameTimer = setInterval(async () => {
       const { videoWidth, videoHeight } = this.video;
-      if (!this.ready || !this.camera || !videoWidth || !this.callbacks.shouldSendFrame() || this.socket.bufferedAmount > 24000) return;
-      canvas.width = Math.min(videoWidth, 512);
-      canvas.height = Math.round(videoHeight * canvas.width / videoWidth);
-      context.drawImage(this.video, 0, 0, canvas.width, canvas.height);
-      const data = canvas.toDataURL('image/jpeg', 0.65).split(',')[1];
-      if (data) {
-        this.send({ realtimeInput: { video: { data, mimeType: 'image/jpeg' } } });
+      const camera = this.camera;
+      const socket = this.socket;
+      const eligible = () => this.ready && this.camera === camera && this.socket === socket &&
+        socket?.bufferedAmount < videoBacklogLimit && this.callbacks.shouldSendFrame();
+      if (!camera || !videoWidth || this.encodingFrame || !eligible()) return;
+
+      const now = performance.now();
+      let pixels;
+      if (!this.callbacks.fixedFrames) {
+        sampleContext.drawImage(this.video, 0, 0, sample.width, sample.height);
+        pixels = sampleContext.getImageData(0, 0, sample.width, sample.height).data;
+        if (now - this.lastFrameAt < frameRefreshMs && !changedFrame(this.lastFrame, pixels)) return;
+      }
+
+      this.encodingFrame = true;
+      try {
+        const scale = Math.min(512 / Math.max(videoWidth, videoHeight), 1);
+        canvas.width = Math.round(videoWidth * scale);
+        canvas.height = Math.round(videoHeight * scale);
+        context.drawImage(this.video, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.61));
+        const buffer = await blob?.arrayBuffer();
+        if (!buffer || !eligible()) return;
+        this.send({ realtimeInput: { video: { data: base64(buffer), mimeType: 'image/jpeg' } } });
+        this.lastFrame = pixels;
+        this.lastFrameAt = now;
         this.callbacks.onFrames(++this.frames);
+      } catch {
+        // The camera may switch or stop while a frame is being encoded.
+      } finally {
+        this.encodingFrame = false;
       }
     }, 1000);
   }
@@ -251,6 +369,7 @@ export class LiveSession {
 
   text(text) {
     if (this.ready) this.send({ realtimeInput: { text } });
+    else if (this.connectedOnce && !this.closed) this.queuedText = [...this.queuedText.slice(-7), text];
   }
 
   send(payload) {
@@ -262,6 +381,7 @@ export class LiveSession {
     this.closed = true;
     this.ready = false;
     clearInterval(this.frameTimer);
+    clearTimeout(this.goAwayTimer);
     clearTimeout(this.setupTimer);
     this.clearAudio();
     if (this.socket && this.socket.readyState < WebSocket.CLOSING) this.socket.close();
