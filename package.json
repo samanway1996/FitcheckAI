@@ -1,0 +1,19 @@
+{
+  "name": "fitcheck-ai",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite apps/web --host 127.0.0.1",
+    "serve": "node scripts/serve-local.mjs",
+    "check:live": "node scripts/check-live.mjs",
+    "build": "vite build apps/web",
+    "test": "node --test apps/web/src/conversation/intent.test.js apps/web/src/live/metrics.test.js scripts/local-env.test.mjs"
+  },
+  "dependencies": {
+    "react": "19.1.0",
+    "react-dom": "19.1.0"
+  },
+  "devDependencies": {
+    "vite": "6.4.6"
+  }
+}

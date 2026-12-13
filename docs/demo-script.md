@@ -1,0 +1,12 @@
+# Voice-first rehearsal
+
+1. Use the intended demo phone, browser, and Wi-Fi over HTTPS. Set the Gemini API key in the backend and run `npm run check:live` before opening the browser. Open the landing page and choose Start chat. Grant microphone permission and check that the screen shows Listening or Speaking. Confirm the camera is off.
+2. Say “A fridge under ₹50,000.” Try an ambiguous entrance width. Say “It’s around 75 to 80 centimetres.” After the assistant reads back the proposed range, say “Yes.” Arctic 420 should show Doorway pending and Arctic 330 should show Doorway passes.
+3. Interrupt the assistant and say “Actually, it’s 76 to 77 centimetres.” The pending card should show the corrected range. Confirm by voice. Arctic 420 should change to Doorway fails. Arctic 330 should stay overall pending with the lift still to check.
+4. Say “Tell me about the 330” and check that its detail card opens. Turn on the camera only if it helps the shopper show the route. Switch voice language to Hindi and check that the measurements and SKU decisions persist.
+5. Say “I can’t measure the lift.” The app should bring up the readiness summary and retain the pending check. Review the retailer scenario at **/#retailer**.
+6. End the call and open **Session timings → Export rehearsal**. The export includes the model, frame mode, camera frame count, timing samples, p50/p95 and sample counts, and the estimated model charge for this rehearsal. It contains no transcript or media.
+7. Repeat the walkthrough at [adaptive sampling](http://localhost:8000/#chat) and [fixed 1 FPS](http://localhost:8000/?frames=fixed#chat). Only enable the camera at the same point in each run. Adaptive mode pauses sampling during measurement confirmation. Fixed mode keeps sampling when the camera is on, subject to connection limits. Reload the page to start a new rehearsal report. Change only one of model or frame mode at a time.
+8. Capture at least 30 relevant samples per comparison. Use an external recording for end of audible speech to first reply and speech onset to playback stop. Browser first-audio timings begin when the browser receives Gemini’s speech-end event. Interruption timings end when the browser requests playback stop. Keep both separate from the end-to-end audible measurements.
+
+Targets on the demo device are 800 ms p50 and 1.5 s p95 to first audible reply for ordinary turns, 2 s p95 for rule-tool turns, and 250 ms p95 from confirmed measurement to updated cards. The interruption target is 100 ms from receipt of the interruption event to local audio stop.
