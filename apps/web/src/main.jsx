@@ -88,7 +88,7 @@ function Retailer({ headingRef }) {
 
 function Site() {
   const [route, setRoute] = useState(() => window.location.hash);
-  const [voiceConfigured, setVoiceConfigured] = useState(null);
+  const [liveHealth, setLiveHealth] = useState(null);
   const heading = useRef(null);
   const start = useRef(null);
   const previousView = useRef(route);
@@ -96,8 +96,8 @@ function Site() {
   useEffect(() => {
     let active = true;
     api('/health').then(data => {
-      if (active) setVoiceConfigured(data.liveConfigured);
-    }).catch(() => { if (active) setVoiceConfigured(false); });
+      if (active) setLiveHealth(data);
+    }).catch(() => { if (active) setLiveHealth({ liveConfigured: false }); });
     const onNavigation = () => setRoute(window.location.hash);
     window.addEventListener('hashchange', onNavigation);
     window.addEventListener('popstate', onNavigation);
@@ -123,7 +123,7 @@ function Site() {
     start.current?.start();
   }
 
-  if (route === '#chat') return <Conversation headingRef={heading} startRef={start} voiceConfigured={voiceConfigured} />;
+  if (route === '#chat') return <Conversation headingRef={heading} startRef={start} voiceConfigured={liveHealth?.liveConfigured} accessCodeRequired={liveHealth?.accessCodeRequired} />;
   if (route === '#retailer') return <Retailer headingRef={heading} />;
   return <Landing headingRef={heading} onStart={openChat} />;
 }

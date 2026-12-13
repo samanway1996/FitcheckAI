@@ -3,7 +3,8 @@ import { api } from '../api';
 import { LiveSession } from '../live/session';
 import { summarizeMetrics } from '../live/metrics';
 import { canReadAloud, readAloud, stopReading } from '../live/read-aloud';
-import { evidenceLabel, fields, interpret, isAffirmative, isRejection, nextQuestion, validEvidence } from './intent';
+import { categoryLabels, evidenceLabel, fields, formFactors, interpret, isAffirmative, isRejection, nextQuestion, validEvidence } from './intent';
+import { exactPlacement, PlacementPreview } from './PlacementPreview';
 import './conversation.css';
 
 const rupees = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
@@ -28,9 +29,42 @@ function downloadReadiness({ id, revision, confirmed, products, review }) {
   downloadJson('fitcheck-readiness.json', { assessmentId: id, revision, confirmed, products, review });
 }
 
-function ProductCard({ sku, expanded, onToggle }) {
+const cm = millimetres => millimetres == null ? 'Unverified' : `${millimetres / 10} cm`;
+const dimensions = size => size ? `${size.width / 10} × ${size.depth / 10} × ${size.height / 10} cm` : 'Unverified';
+const readinessRank = { PASS: 0, PENDING: 1, FAIL: 2 };
+const compareProducts = (left, right) => readinessRank[left.status] - readinessRank[right.status] ||
+  (left.price ?? Infinity) - (right.price ?? Infinity) || left.name.localeCompare(right.name);
+const styleLabel = sku => (sku.formFactor ?? sku.doorStyle ?? sku.loadStyle ?? '').replaceAll('-', ' ');
+const capacityLabel = sku => sku.capacityKg ? `${sku.capacityKg} kg` :
+  sku.placeSettings ? `${sku.placeSettings} place settings` : `${sku.capacityL} L`;
+const checkLimit = ({ requiredMm, maximumMm }) => {
+  if (requiredMm != null && maximumMm != null) return `${requiredMm / 10}–${cm(maximumMm)}`;
+  if (maximumMm != null) return `Up to ${cm(maximumMm)}`;
+  return requiredMm == null ? '' : `At least ${cm(requiredMm)}`;
+};
+
+function ProductSpecs({ sku }) {
+  return <dl className="sku-specs">
+    <div><dt>Size (W × D × H)</dt><dd>{dimensions(sku.productMm)}</dd></div>
+    <div><dt>Installation space</dt><dd>{dimensions(sku.placementMm)}</dd></div>
+    <div><dt>Packaged size</dt><dd>{dimensions(sku.packagedMm)}</dd></div>
+    <div><dt>Power cord length</dt><dd>{cm(sku.power?.cordLengthMm)}</dd></div>
+    <div><dt>Electrical supply</dt><dd>{sku.power?.supply ?? 'Unverified'}</dd></div>
+    {['dishwasher', 'washing_machine'].includes(sku.category) && <>
+      <div><dt>Water inlet</dt><dd>{sku.waterInlet?.requirement ?? 'Unverified'}</dd></div>
+      <div><dt>Inlet hose length</dt><dd>{cm(sku.waterInlet?.hoseLengthMm)}</dd></div>
+      <div><dt>Drain outlet</dt><dd>{sku.drain?.requirement ?? 'Unverified'}</dd></div>
+      <div><dt>Drain hose length</dt><dd>{cm(sku.drain?.hoseLengthMm)}</dd></div>
+      <div><dt>Drain height</dt><dd>{checkLimit({
+        requiredMm: sku.drain?.heightMm?.min, maximumMm: sku.drain?.heightMm?.max,
+      }) || 'Unverified'}</dd></div>
+    </>}
+  </dl>;
+}
+
+function ProductCard({ sku, expanded, onToggle, space }) {
   const doorway = sku.checks.find(check => check.field === 'doorway');
-  const boundary = doorway.requiredMm / 10;
+  const boundary = doorway.requiredMm == null ? null : doorway.requiredMm / 10;
   const range = doorway.boundsMm?.map(mm => mm / 10);
   const measured = range && (range[0] === range[1] ? range[0] : range.join('–'));
   const doorwayStatus = { PASS: 'Doorway passes', FAIL: 'Doorway fails', PENDING: 'Doorway pending' };
@@ -38,22 +72,33 @@ function ProductCard({ sku, expanded, onToggle }) {
     sku.checks.find(check => check.status === 'PENDING');
   return <article className="sku-card">
     <button type="button" className="sku-toggle" aria-expanded={expanded} aria-label={`Details for ${sku.name}`} onClick={onToggle}>
-      <span><strong>{sku.name}</strong><span className="sku-capacity">{sku.capacityL} L · {rupees.format(sku.price)}</span></span>
+      <span><strong>{sku.name}</strong><span className="sku-capacity">{capacityLabel(sku)} · {styleLabel(sku)}{sku.market && ` · ${sku.market} model`} · {sku.price == null ? 'Price unverified' : rupees.format(sku.price)}</span></span>
       <span className="sku-chevron" aria-hidden="true">{expanded ? '−' : '+'}</span>
     </button>
     <div className="sku-status">
       <span className={statusClass(doorway.status)}>{doorwayStatus[doorway.status]}</span>
       <span className={statusClass(sku.status)}>Overall {statusText[sku.status].toLowerCase()}</span>
     </div>
-    <p className="sku-reason">{measured ? `Needs ${boundary} cm · measured ${measured} cm` : `Needs ${boundary} cm of clear doorway width`}</p>
+    <p className="sku-reason">{boundary == null ? 'Packaged doorway requirement unverified' : measured ? `Needs ${boundary} cm · measured ${measured} cm` : `Needs ${boundary} cm of clear doorway width`}</p>
     {sku.status === 'PENDING' && doorway.status !== 'PENDING' && next && <p className="sku-reason">Still to check · {next.label}</p>}
-    {expanded && <ul className="sku-checks">
-      {sku.checks.map(check => <li key={check.field}><span>{check.label}</span><span className={statusClass(check.status)}>{statusText[check.status]}</span></li>)}
-    </ul>}
+    {expanded && <>
+      <ProductSpecs sku={sku} />
+      <p className="sku-reason">{sku.sourceUrl ? <a href={sku.sourceUrl} target="_blank" rel="noreferrer">{sku.source}</a> : sku.source}
+        {sku.installationSourceUrl && <> · <a href={sku.installationSourceUrl} target="_blank" rel="noreferrer">Installation manual</a></>}
+      </p>
+      {space && <PlacementPreview sku={sku} space={space} />}
+      <ul className="sku-checks">
+        {sku.checks.slice(0, 3).map(check => <li key={check.field}>
+          <span>{check.label}{checkLimit(check) && <small>{checkLimit(check)}</small>}
+            {check.status !== 'PASS' && <small>{check.reason}</small>}</span>
+          <span className={statusClass(check.status)}>{statusText[check.status]}</span>
+        </li>)}
+      </ul>
+    </>}
   </article>;
 }
 
-export function Conversation({ headingRef, startRef, voiceConfigured }) {
+export function Conversation({ headingRef, startRef, voiceConfigured, accessCodeRequired }) {
   const [assessment, setAssessment] = useState(null);
   const assessmentRef = useRef(null);
   const loading = useRef(null);
@@ -145,6 +190,17 @@ export function Conversation({ headingRef, startRef, voiceConfigured }) {
   }
 
   function apply(state) {
+    if (assessmentRef.current && assessmentRef.current.category !== state.category) {
+      updateProposal(null);
+      setExpanded(null);
+      setSummary(false);
+    }
+    if (exactPlacement(state.confirmed) && state.products.length) {
+      setExpanded(current => {
+        if (state.products.some(sku => sku.id === current)) return current;
+        return [...state.products].sort(compareProducts)[0].id;
+      });
+    }
     assessmentRef.current = state;
     setAssessment(state);
     try { localStorage.setItem(storageKey, state.id); } catch { /* storage unavailable */ }
@@ -212,18 +268,35 @@ export function Conversation({ headingRef, startRef, voiceConfigured }) {
     }
   }
 
-  function shortlist(state = assessmentRef.current) {
-    return state ? {
-      revision: state.revision, nextCheck: state.nextCheck, budgetInr: state.budgetInr,
-      confirmed: state.confirmed, review: state.review,
-      products: state.products.map(({ id, name, price, capacityL, status, checks }) =>
-        ({ id, name, price, capacityL, status, checks })),
-    } : null;
+  function shortlist(state = assessmentRef.current, field) {
+    if (!state) return null;
+    const products = [...state.products].sort(compareProducts);
+    if (field && expanded) products.sort((left, right) => Number(right.id === expanded) - Number(left.id === expanded));
+    return {
+      category: state.category, budget: state.budgetInr,
+      next: state.nextCheck?.field, count: products.length,
+      models: products.slice(0, 4).map(sku => {
+        const check = field && sku.checks.find(check => check.field === field);
+        return {
+          id: sku.id, name: sku.name, type: sku.formFactor, price: sku.price, status: sku.status,
+          ...(check && { check: { field, status: check.status, min: check.requiredMm, max: check.maximumMm } }),
+        };
+      }),
+    };
+  }
+
+  async function updatePreferences(preferences) {
+    await ensureAssessment(preferences);
+    const updated = await mutate('/preferences', 'PATCH', preferences);
+    setShowOptions(true);
+    return updated;
   }
 
   function openProduct(state, name) {
-    const requested = name.trim().toLowerCase();
-    const match = state.products.find(sku => [sku.id, sku.name, String(sku.capacityL)].some(value => value.toLowerCase() === requested));
+    const normalize = value => value.toLowerCase().replace(/[^a-z0-9.]/g, '');
+    const requested = normalize(name);
+    const match = requested && state.products.find(sku => [sku.id, sku.name, String(sku.capacityL ?? sku.capacityKg ?? sku.placeSettings)]
+      .some(value => normalize(value) === requested));
     if (match) {
       setShowOptions(true);
       setExpanded(match.id);
@@ -241,12 +314,18 @@ export function Conversation({ headingRef, startRef, voiceConfigured }) {
   }
 
   function savedReply({ updated, evidence }) {
-    const uncertain = updated.products.some(sku => sku.checks.some(check =>
-      check.field === evidence.field && check.boundsMm && check.status === 'PENDING'));
-    if (uncertain) {
-      return `I saved ${evidenceLabel(evidence)}. The range crosses one model’s requirement. Can you remeasure the narrowest point?`;
+    const checks = updated.products.flatMap(sku => {
+      const check = sku.checks.find(item => item.field === evidence.field);
+      return check ? [{ name: sku.name, ...check }] : [];
+    });
+    const saved = `I saved ${evidenceLabel(evidence)}.`;
+    const result = checks.slice(0, 3).map(check => `${check.name} is ${statusText[check.status].toLowerCase()}`).join(', ');
+    const isInstallCheck = checks.some(check => check.group === 'Install');
+    const outcome = isInstallCheck && result ? ` For ${fields[evidence.field].toLowerCase()}, ${result}.` : '';
+    if (checks.some(check => check.boundsMm?.[0] !== check.boundsMm?.[1] && check.status === 'PENDING' && (check.requiredMm != null || check.maximumMm != null))) {
+      return `${saved}${outcome} The range crosses a model’s limit. Can you confirm a narrower measurement?`;
     }
-    return `I saved ${evidenceLabel(evidence)}. ${nextQuestion(updated)}`;
+    return `${saved}${outcome} ${nextQuestion(updated)}`;
   }
 
   function onUtterance(text, proposalId) {
@@ -263,8 +342,8 @@ export function Conversation({ headingRef, startRef, voiceConfigured }) {
       const result = await confirmProposal(proposalId);
       if (!result) return;
       log('system', `Confirmed ${fields[result.evidence.field].toLowerCase()} · ${evidenceLabel(result.evidence)}`);
-      if (source === session.current && source.ready) {
-        source.text(`App update after explicit spoken confirmation. New rule results: ${JSON.stringify(shortlist(result.updated))}. Read back the outcome briefly and ask for the next useful check.`);
+      if (source && source === session.current && !source.closed) {
+        source.text(`App update after explicit spoken confirmation. New rule results: ${JSON.stringify(shortlist(result.updated, result.evidence.field))}. Read back the outcome briefly and ask for the next useful check.`);
       }
     }).catch(failure => setError(failure.message));
   }
@@ -285,11 +364,18 @@ export function Conversation({ headingRef, startRef, voiceConfigured }) {
           const preferences = {};
           if (Number.isInteger(args.budget_inr) && args.budget_inr > 0 && args.budget_inr <= 10000000) preferences.budget_inr = args.budget_inr;
           if (typeof args.requires_lift === 'boolean') preferences.requires_lift = args.requires_lift;
-          const updated = Object.keys(preferences).length ? await mutate('/preferences', 'PATCH', preferences) : state;
+          if (Object.hasOwn(categoryLabels, args.category)) preferences.category = args.category;
+          if (['single', 'double', 'side-by-side', 'french', 'multi-door', 'any'].includes(args.door_style)) preferences.door_style = args.door_style;
+          if (formFactors[preferences.category ?? state.category]?.includes(args.form_factor)) {
+            preferences.form_factor = args.form_factor;
+          }
+          const updated = Object.keys(preferences).length ? await updatePreferences(preferences) : state;
           return shortlist(updated);
         }
         case 'show_product':
-          return openProduct(state, String(args.sku ?? '')) ?? { error: 'No matching SKU in the shortlist.' };
+          return openProduct(state, String(args.sku ?? '')) ?? {
+            error: 'No matching SKU. Use a model ID from the visible catalog.',
+          };
         case 'skip_check': {
           const field = pending.current?.evidence.field ?? state.nextCheck?.field;
           if (!field) return shortlist(state);
@@ -315,8 +401,13 @@ export function Conversation({ headingRef, startRef, voiceConfigured }) {
     });
   }
 
-  function startVoice() {
+  function startVoice(submitted = false) {
     if (!voiceConfigured || session.current && !session.current.closed) return;
+    if ((accessCodeRequired || needsAccess) && !submitted) {
+      setNeedsAccess(true);
+      return;
+    }
+    const accessHeaders = { 'X-FitCheck-Access': access.trim() };
     stopReading();
     captureRun();
     setVoice('starting');
@@ -325,6 +416,7 @@ export function Conversation({ headingRef, startRef, voiceConfigured }) {
     const live = new LiveSession(video.current, {
       onMetric: markMetric,
       onError: setError,
+      fixedFrames: frameMode === 'fixed',
       onFrames: () => { captureRun().frames += 1; },
       onStatus: (status, model) => {
         if (status === 'live') captureRun().model = model;
@@ -362,9 +454,9 @@ export function Conversation({ headingRef, startRef, voiceConfigured }) {
       },
     });
     session.current = live;
-    live.start(async () => {
+    live.start(async handle => {
       const [credentials] = await Promise.all([
-        api('/live/token', 'POST', undefined, { 'X-FitCheck-Access': access }),
+        api('/live/token', 'POST', handle ? { handle } : undefined, accessHeaders),
         serialize(() => ensureAssessment()),
       ]);
       return credentials;
@@ -374,17 +466,18 @@ export function Conversation({ headingRef, startRef, voiceConfigured }) {
         const { evidence } = pending.current;
         return `Resume in the user's language. Reconfirm ${fields[evidence.field]}: ${evidenceLabel(evidence)}. Do not assume it is saved.`;
       }
-      return Object.keys(state?.confirmed ?? {}).length
-        ? `Resume the conversation from these confirmed checks: ${JSON.stringify(shortlist(state))}.`
+      return state && (state.category !== 'refrigerator' || state.revision > 0 || Object.keys(state.confirmed).length)
+        ? `Resume the conversation from these confirmed checks: ${JSON.stringify({ ...shortlist(state), confirmed: state.confirmed })}.`
         : 'Greet the user and ask what appliance they are shopping for.';
-    }).catch(failure => {
+    }, () => accessCodeRequired || needsAccess ? api('/live/access', 'POST', undefined, accessHeaders) : Promise.resolve()).catch(failure => {
+      if (session.current !== live) return;
       setVoice('idle');
       if (failure.status === 403) setNeedsAccess(true);
       setError(failure.name === 'NotAllowedError' ? 'Microphone access was declined. You can continue by typing.' : failure.message);
     });
   }
 
-  useImperativeHandle(startRef, () => ({ start: startVoice }));
+  useImperativeHandle(startRef, () => ({ start: () => startVoice() }));
 
   async function toggleCamera() {
     const live = session.current;
@@ -424,13 +517,13 @@ export function Conversation({ headingRef, startRef, voiceConfigured }) {
       return;
     }
     if (intent.kind === 'measurement') {
+      if (intent.category) await updatePreferences({ category: intent.category });
       const result = propose(intent.evidence);
       replyByText(result.error ?? `I heard ${result.value} for ${result.label.toLowerCase()}. Is that right?`);
       return;
     }
     if (intent.kind === 'preferences') {
-      await ensureAssessment(intent.preferences);
-      const updated = await mutate('/preferences', 'PATCH', intent.preferences);
+      const updated = await updatePreferences(intent.preferences);
       replyByText(nextQuestion(updated));
       return;
     }
@@ -443,8 +536,11 @@ export function Conversation({ headingRef, startRef, voiceConfigured }) {
     const state = await ensureAssessment();
     if (intent.kind === 'product') {
       const item = openProduct(state, intent.sku);
-      replyByText(item ? `Here is the ${item.name}. Its overall readiness is ${statusText[item.status].toLowerCase()}.` :
-        'That model is outside the current shortlist.');
+      if (!item) {
+        replyByText('That model is outside the current shortlist.');
+        return;
+      }
+      replyByText(`${item.name} is ${dimensions(item.productMm)} (width × depth × height). Overall readiness is ${statusText[item.status].toLowerCase()}.`);
     } else if (intent.kind === 'skip') {
       const updated = await mutate(`/skip/${intent.field}`, 'POST', {});
       updateProposal(null);
@@ -474,18 +570,19 @@ export function Conversation({ headingRef, startRef, voiceConfigured }) {
     setInput('');
     setError('');
     log('user', text);
-    if (session.current?.ready) {
+    const live = session.current;
+    if (live && !live.closed && live.connectedOnce) {
       const proposalId = pending.current?.id;
       if (isAffirmative(text) && proposalId) {
         serialize(async () => {
           const result = await confirmProposal(proposalId);
           if (result) {
             log('system', `Confirmed ${fields[result.evidence.field].toLowerCase()} · ${evidenceLabel(result.evidence)}`);
-            session.current?.text(`The customer confirmed by typing. Current rule results: ${JSON.stringify(shortlist(result.updated))}. Explain briefly and continue.`);
+            live.text(`The customer confirmed by typing. Current rule results: ${JSON.stringify(shortlist(result.updated, result.evidence.field))}. Explain briefly and continue.`);
           }
         }).catch(failure => setError(failure.message));
       } else {
-        session.current.text(text);
+        live.text(text);
       }
       return;
     }
@@ -495,10 +592,11 @@ export function Conversation({ headingRef, startRef, voiceConfigured }) {
   }
 
   const visibleOptions = assessment && showOptions;
-  const sorted = [...(assessment?.products ?? [])].sort((left, right) =>
-    Number(left.status === 'FAIL') - Number(right.status === 'FAIL') || left.price - right.price);
-  const stateText = voice === 'starting' ? 'Connecting' : voice !== 'live' ? 'Text chat' :
-    speaking ? 'Speaking' : muted ? 'Mic muted' : 'Listening';
+  const sorted = [...(assessment?.products ?? [])].sort(compareProducts);
+  const space = exactPlacement(assessment?.confirmed);
+  const codePrompt = (accessCodeRequired || needsAccess) && voice === 'idle';
+  const stateText = voice === 'reconnecting' ? 'Reconnecting' : voice === 'starting' ? 'Connecting' :
+    voice !== 'live' ? 'Text chat' : speaking ? 'Speaking' : muted ? 'Mic muted' : 'Listening';
 
   return <main className="conversation" aria-labelledby="chat-heading">
     <header className="conversation-header">
@@ -527,10 +625,10 @@ export function Conversation({ headingRef, startRef, voiceConfigured }) {
         <p>Say or type “yes” to confirm, or give a correction.</p>
       </section>}
       {visibleOptions && <section className="chat-products" aria-labelledby="sku-heading">
-        <div className="chat-options-head"><h2 id="sku-heading">Refrigerator options</h2><p>Up to {rupees.format(assessment.budgetInr)}</p></div>
+        <div className="chat-options-head"><h2 id="sku-heading">{categoryLabels[assessment.category]} options</h2><p>Budget {rupees.format(assessment.budgetInr)}</p></div>
         {sorted.length ? <div className="sku-grid">{sorted.map(sku => <ProductCard key={sku.id} sku={sku}
-          expanded={expanded === sku.id} onToggle={() => setExpanded(expanded === sku.id ? null : sku.id)} />)}</div> :
-          <p className="chat-note">No demo refrigerators match this budget.</p>}
+          expanded={expanded === sku.id} space={space} onToggle={() => setExpanded(expanded === sku.id ? null : sku.id)} />)}</div> :
+          <p className="chat-note">No catalog models match these preferences.</p>}
       </section>}
       {summary && <section className="chat-summary" aria-labelledby="summary-heading">
         <h2 id="summary-heading">Readiness summary</h2>
@@ -542,9 +640,16 @@ export function Conversation({ headingRef, startRef, voiceConfigured }) {
     </div>
     <div className="chat-dock">
       {error && <p className="error" role="alert">{error}</p>}
-      {needsAccess && voice === 'idle' && <label>Live access code
-        <input type="password" value={access} onChange={event => setAccess(event.target.value)} />
-      </label>}
+      {codePrompt && voiceConfigured && <form className="live-access-form" onSubmit={event => {
+        event.preventDefault();
+        if (access.trim()) startVoice(true);
+      }}>
+        <label>Live access code
+          <input type="password" required autoComplete="off" maxLength={256}
+            value={access} onChange={event => setAccess(event.target.value)} />
+        </label>
+        <button type="submit" className="primary" disabled={!access.trim()}>Start voice</button>
+      </form>}
       <div className="call-controls">
         {voice === 'live' ? <>
           <button type="button" aria-pressed={camera === 'on'} disabled={camera === 'starting'} onClick={toggleCamera}>{camera === 'on' ? 'Camera on' : camera === 'starting' ? 'Opening camera' : 'Camera off'}</button>
@@ -553,9 +658,9 @@ export function Conversation({ headingRef, startRef, voiceConfigured }) {
             setMuted(!muted);
           }}>{muted ? 'Unmute mic' : 'Mute mic'}</button>
           <button type="button" className="end-call" onClick={endVoice}>End call</button>
-        </> : voice === 'starting' ? <button type="button" onClick={() => session.current?.close()}>Cancel connection</button> :
+        </> : ['starting', 'reconnecting'].includes(voice) ? <button type="button" onClick={() => session.current?.close()}>Cancel connection</button> :
           <>
-            {voiceConfigured ? <button type="button" className="primary" onClick={startVoice}>Start voice</button> :
+            {voiceConfigured ? !codePrompt && <button type="button" className="primary" onClick={() => startVoice()}>Start voice</button> :
               <p className="chat-note">Live calling is unavailable here. You can still chat by typing.</p>}
             {canReadAloud() && <button type="button" aria-pressed={readReplies} onClick={toggleReadReplies}>Read typed replies aloud</button>}
             {readAloudBlocked && lastTypedReply.current && <button type="button" onClick={() => {

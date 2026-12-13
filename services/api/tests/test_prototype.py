@@ -6,7 +6,11 @@ from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
+from fitcheck import store
 from fitcheck.main import app
+
+
+DEMO_SKUS = frozenset({"R-330", "R-420", "W-650", "W-800"})
 
 
 class PrototypeTests(unittest.TestCase):
@@ -16,6 +20,9 @@ class PrototypeTests(unittest.TestCase):
         env = patch.dict(os.environ, {"FITCHECK_DB": f"{self.directory.name}/test.sqlite3"})
         env.start()
         self.addCleanup(env.stop)
+        catalog = patch.object(store, "CATALOG", [sku for sku in store.CATALOG if sku["id"] in DEMO_SKUS])
+        catalog.start()
+        self.addCleanup(catalog.stop)
         self.client = TestClient(app)
         self.addCleanup(self.client.close)
         self.assessment = self.client.post("/api/assessments", json={"order_id": "demo-order"}).json()
@@ -80,9 +87,10 @@ class PrototypeTests(unittest.TestCase):
             "placement_width": {"low": 80, "unit": "cm"},
             "placement_depth": {"low": 80, "unit": "cm"}, "placement_height": {"low": 190, "unit": "cm"},
             "route": {"observation": "yes"}, "power": {"observation": "yes"},
+            "power_distance": {"low": 120, "unit": "cm"}, "electrical_match": {"observation": "yes"},
         }.items()):
             result = self.confirm(revision, field, **evidence).json()
-            self.assertEqual(result["products"][0]["status"], "PASS" if field == "power" else "PENDING")
+            self.assertEqual(result["products"][0]["status"], "PASS" if field == "electrical_match" else "PENDING")
 
     def test_preferences_update_shortlist_without_losing_evidence(self):
         measured = self.confirm(0, "doorway", low=76, high=77, unit="cm").json()
@@ -97,6 +105,51 @@ class PrototypeTests(unittest.TestCase):
         self.assertFalse(any(check["field"] == "lift" for check in updated["products"][0]["checks"]))
         self.assertEqual(self.client.patch(path, json=preference).json()["revision"], 2)
         self.assertEqual(self.client.patch(path, json={**preference, "budget_inr": 50000}).status_code, 409)
+
+    def test_refrigerator_door_preference_and_cord_reach(self):
+        for door_style, sku in (("single", "R-330"), ("double", "R-420")):
+            with self.subTest(door_style=door_style):
+                selected = self.client.post("/api/assessments", json={"door_style": door_style}).json()
+                self.assertEqual([item["id"] for item in selected["products"]], [sku])
+        self.assertEqual(self.confirm(0, "drain_distance", low=80, unit="cm").status_code, 409)
+        power = self.confirm(0, "power", observation="yes").json()
+        self.assertEqual(self.check_states(power, "power_distance"), ["PENDING", "PENDING"])
+        self.assertEqual(self.check_states(power, "electrical_match"), ["PENDING", "PENDING"])
+        exact = self.confirm(1, "power_distance", low=170, unit="cm").json()
+        self.assertEqual(self.check_states(exact, "power_distance"), ["FAIL", "PASS"])
+        uncertain = self.confirm(2, "power_distance", low=150, high=170, unit="cm").json()
+        self.assertEqual(self.check_states(uncertain, "power_distance"), ["PENDING", "PASS"])
+
+    def test_washer_dimensions_water_and_drain_checks(self):
+        washer = self.client.post("/api/assessments", json={"category": "washing_machine"}).json()
+        self.assertEqual([item["id"] for item in washer["products"]], ["W-650", "W-800"])
+        self.path = f"/api/assessments/{washer['id']}"
+        measurements = [
+            ("placement_depth", {"low": 80, "unit": "cm"}, ["PASS", "FAIL"]),
+            ("water_inlet", {"observation": "yes"}, ["PASS", "PASS"]),
+            ("inlet_distance", {"low": 140, "high": 155, "unit": "cm"}, ["PENDING", "PASS"]),
+            ("drain_distance", {"low": 160, "unit": "cm"}, ["FAIL", "PASS"]),
+            ("drain_height", {"low": 60, "high": 75, "unit": "cm"}, ["PENDING", "PASS"]),
+            ("drain_height", {"low": 105, "unit": "cm"}, ["FAIL", "FAIL"]),
+        ]
+        for revision, (field, evidence, expected) in enumerate(measurements):
+            response = self.confirm(revision, field, **evidence)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(self.check_states(response.json(), field), expected)
+
+    def test_category_switch_preserves_separate_site_measurements(self):
+        fridge = self.confirm(0, "power_distance", low=120, unit="cm").json()
+        washer = self.client.patch(self.path + "/preferences", json={
+            "revision": 1, "operation_id": str(uuid4()), "category": "washing_machine",
+        }).json()
+        self.assertEqual(washer["confirmed"], {})
+        self.assertEqual(self.check_states(washer, "power_distance"), ["PENDING", "PENDING"])
+        self.assertEqual(self.confirm(2, "power_distance", low=180, unit="cm").status_code, 200)
+        restored = self.client.patch(self.path + "/preferences", json={
+            "revision": 3, "operation_id": str(uuid4()), "category": "refrigerator",
+        }).json()
+        self.assertEqual(restored["confirmed"], fridge["confirmed"])
+        self.assertNotIn("siteEvidence", restored)
 
     def test_economics_and_idempotent_usage(self):
         scenario = self.client.post("/api/economics", json={}).json()
